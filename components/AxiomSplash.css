@@ -1,0 +1,230 @@
+.axiom-splash {
+  --axiom-duration: 12000ms;
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 46%, rgba(8, 31, 73, 0.28), transparent 54%),
+    #000515;
+  opacity: 1;
+  transition: opacity 420ms ease, visibility 420ms ease;
+  visibility: visible;
+}
+
+.axiom-splash--closing {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.axiom-splash__grid {
+  position: absolute;
+  inset: -8%;
+  z-index: -2;
+  background-image:
+    linear-gradient(rgba(63, 139, 239, 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(63, 139, 239, 0.075) 1px, transparent 1px);
+  background-size: 42px 42px;
+  mask-image: radial-gradient(ellipse at center, #000 4%, rgba(0, 0, 0, 0.65) 46%, transparent 78%);
+  opacity: 0;
+  animation: axiom-grid-awake var(--axiom-duration) linear both;
+}
+
+.axiom-splash__ambient {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 53%, rgba(16, 86, 170, 0.12), transparent 38%),
+    radial-gradient(ellipse at 50% 100%, rgba(0, 29, 78, 0.24), transparent 62%);
+  opacity: 0;
+  animation: axiom-ambient 4s ease-out 0.2s forwards;
+}
+
+.axiom-splash__artboard {
+  position: relative;
+  width: min(100vw, 177.7778vh);
+  aspect-ratio: 16 / 9;
+  flex: none;
+  overflow: hidden;
+  background: #000515;
+}
+
+.axiom-splash__art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* The exact supplied PNG reveals the emblem from top to bottom. */
+.axiom-splash__art--emblem {
+  clip-path: inset(0 0 100% 0);
+  animation: axiom-emblem-reveal var(--axiom-duration) linear both;
+}
+
+/* Each wordmark letter is a window into the same original PNG, not retyped text. */
+.axiom-splash__letter {
+  clip-path: inset(62.3% calc(100% - var(--letter-right)) 26.5% var(--letter-left));
+  opacity: 0;
+  filter: brightness(1.28) drop-shadow(0 0 8px rgba(75, 176, 255, 0.55));
+  animation: axiom-letter-arrive 850ms cubic-bezier(0.18, 0.78, 0.2, 1) var(--letter-delay) both;
+}
+
+/* A final full-frame pass resolves to the exact original image. */
+.axiom-splash__art--final {
+  clip-path: inset(0 0 100% 0);
+  opacity: 0;
+  animation: axiom-final-resolve var(--axiom-duration) linear both;
+}
+
+.axiom-splash__gold-flare {
+  position: absolute;
+  left: 48.75%;
+  top: 32.9%;
+  width: 3.6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle, rgba(255, 243, 198, 0.95) 0%, rgba(255, 190, 90, 0.52) 24%, rgba(255, 176, 65, 0) 72%);
+  filter: blur(2px);
+  transform: scale(0.55);
+  animation: axiom-gold-flare var(--axiom-duration) ease-out both;
+}
+
+.axiom-splash__particles {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.axiom-splash__scan-line {
+  position: absolute;
+  z-index: 3;
+  left: 13%;
+  right: 13%;
+  top: 12%;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(65, 187, 255, 0.16), rgba(159, 230, 255, 0.95), rgba(65, 187, 255, 0.16), transparent);
+  box-shadow: 0 0 13px 2px rgba(42, 160, 255, 0.72), 0 0 34px 4px rgba(26, 120, 255, 0.27);
+  animation: axiom-scan-line var(--axiom-duration) linear both;
+}
+
+.axiom-splash__skip {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  z-index: 5;
+  padding: 9px 13px;
+  border: 1px solid rgba(120, 177, 235, 0.22);
+  border-radius: 999px;
+  color: rgba(216, 231, 250, 0.68);
+  background: rgba(4, 15, 37, 0.38);
+  font: 500 11px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 180ms ease, border-color 180ms ease, background 180ms ease;
+  backdrop-filter: blur(8px);
+}
+
+.axiom-splash__skip:hover {
+  color: #fff;
+  border-color: rgba(126, 196, 255, 0.55);
+  background: rgba(15, 43, 82, 0.55);
+}
+
+.axiom-splash__skip:focus-visible {
+  outline: 2px solid #80cfff;
+  outline-offset: 4px;
+}
+
+@keyframes axiom-grid-awake {
+  0%, 8% { opacity: 0; transform: scale(1.035); }
+  22%, 76% { opacity: 0.8; transform: scale(1); }
+  90%, 100% { opacity: 0.18; }
+}
+
+@keyframes axiom-ambient {
+  to { opacity: 1; }
+}
+
+@keyframes axiom-emblem-reveal {
+  0%, 10% { clip-path: inset(0 0 100% 0); opacity: 0.45; filter: brightness(0.7); }
+  13% { opacity: 1; }
+  50% { clip-path: inset(0 0 43.5% 0); opacity: 1; filter: brightness(1); }
+  86% { clip-path: inset(0 0 43.5% 0); opacity: 1; filter: brightness(1); }
+  100% { clip-path: inset(0 0 43.5% 0); opacity: 1; }
+}
+
+@keyframes axiom-letter-arrive {
+  0% { opacity: 0; transform: translateY(10px); }
+  18% { opacity: 0.2; }
+  72% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes axiom-final-resolve {
+  0%, 86% { clip-path: inset(0 0 100% 0); opacity: 0; }
+  88.5% { clip-path: inset(0); opacity: 1; }
+  100% { clip-path: inset(0); opacity: 1; }
+}
+
+@keyframes axiom-gold-flare {
+  0%, 38% { opacity: 0; transform: scale(0.55); }
+  46% { opacity: 0.9; transform: scale(1.5); }
+  55% { opacity: 0.32; transform: scale(1.05); }
+  64%, 100% { opacity: 0; transform: scale(0.8); }
+}
+
+@keyframes axiom-scan-line {
+  0%, 10% { opacity: 0; top: 14%; }
+  13% { opacity: 1; top: 14%; }
+  50% { opacity: 0.82; top: 56%; }
+  79% { opacity: 0.72; top: 72%; }
+  87% { opacity: 0; top: 74%; }
+  100% { opacity: 0; top: 74%; }
+}
+
+@media (max-width: 600px) {
+  .axiom-splash__grid { background-size: 30px 30px; }
+  .axiom-splash__skip { right: 14px; bottom: 14px; font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .axiom-splash__grid,
+  .axiom-splash__ambient,
+  .axiom-splash__art--emblem,
+  .axiom-splash__letter,
+  .axiom-splash__art--final,
+  .axiom-splash__gold-flare,
+  .axiom-splash__scan-line {
+    animation: none !important;
+  }
+  .axiom-splash__art--emblem,
+  .axiom-splash__art--final {
+    clip-path: none !important;
+    opacity: 1 !important;
+  }
+  .axiom-splash__letter { opacity: 0 !important; }
+  .axiom-splash__grid { opacity: 0.18; }
+  .axiom-splash__ambient { opacity: 1; }
+  .axiom-splash__scan-line,
+  .axiom-splash__gold-flare { display: none; }
+}

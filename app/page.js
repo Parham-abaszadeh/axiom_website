@@ -1,12 +1,9 @@
-import FluidReveal from "@/components/FluidReveal";
-import Space3D from "@/components/Space3D";
+import SiteShell from "@/components/SiteShell";
 
 export default function Home() {
   return (
     <main>
-      <Space3D />
-      <FluidReveal />
-      {/* محتوای سایت اینجا اضافه می‌شود */}
+      <SiteShell>{/* محتوای سایت اینجا اضافه می‌شود */}</SiteShell>
     </main>
   );
 }
