@@ -1,4 +1,4 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { background: #02040f; overflow: hidden; overscroll-behavior: none; }
-.fluid { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+html, body { background: #02040f; overflow-x: hidden; }
+.fluid { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; pointer-events: none; }
 .space { position: fixed; inset: 0; background: #02040f; }
