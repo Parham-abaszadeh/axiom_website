@@ -28,20 +28,31 @@ const scrollP = { v: 0 };
 const target = new THREE.Vector2();
 
 const vert = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+const GAP = 200, T = 941 + GAP; // فاصله‌ی بین دو عکس در دنیای مشترک (پیکسل مرجع)
 const frag = `
 #define N ${MAXN}
-uniform sampler2D mapA, mapB; uniform vec4 obj[${MAXN * 2}]; uniform vec2 mouse; uniform float time, aspect, mixT;
+uniform sampler2D mapA, mapB; uniform vec4 obj[${MAXN * 2}]; uniform vec2 mouse;
+uniform float time, aspect, cam, camAbs;
 varying vec2 vUv;
 const vec2 SIZE = vec2(1672., 941.);
+const float T = ${T}.;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f);
+  return mix(mix(hash(i), hash(i + vec2(1.,0.)), f.x), mix(hash(i + vec2(0.,1.)), hash(i + vec2(1.,1.)), f.x), f.y); }
 vec2 par(){ return vec2(mouse.x*28. + sin(time*.15)*6., -mouse.y*18. + cos(time*.12)*4.); }
 
-// نگاشت پیکسل صفحه به پیکسل عکس (cover) + محل نشانگر در عکس
-vec2 view(float sc, out vec2 cur){
+// ابر سحابیِ تیره‌ی بین دو عکس
+vec3 fog(vec2 w){
+  float n = (sin(w.x*.0042 + sin(w.y*.003)*2. + time*.03) + sin(w.y*.0057 + sin(w.x*.0031)*2. - time*.02))*.25 + .5;
+  return vec3(.007, .013, .042) + vec3(.012, .04, .15)*smoothstep(.4, .95, n);
+}
+
+// نگاشت پیکسل صفحه به پیکسل عکس (cover) + محل نشانگر
+vec2 view(out vec2 cur){
   float ia = SIZE.x / SIZE.y;
   vec2 s = aspect > ia ? vec2(1., ia/aspect) : vec2(aspect/ia, 1.);
   // روی صفحه‌ی عمودی، با حرکت انگشت می‌شود چپ و راستِ صحنه را دید
-  vec2 center = vec2(.5 + (aspect < 1. ? mouse.x*(.5 - s.x*.5) : 0.), .5), k = s*.95*sc;
+  vec2 center = vec2(.5 + (aspect < 1. ? mouse.x*(.5 - s.x*.5) : 0.), .5), k = s*.95;
   vec2 uv = (vUv - .5)*k + center, cu = mouse*.5*k + center;
   cur = vec2(cu.x, 1. - cu.y)*SIZE;
   return vec2(uv.x, 1. - uv.y)*SIZE;
@@ -62,12 +73,19 @@ void scene(int base, vec2 p, vec2 cur, out float depth, out vec2 shift){
   }
 }
 
-vec3 layer(sampler2D tex, int base, float sc){
-  vec2 cur, sh, p = view(sc, cur), pr = par(), q = p; float d;
-  for(int k = 0; k < 2; k++){ scene(base, q, cur, d, sh); q = p + pr*(d - .25) - sh; }
-  vec3 c = texture2D(tex, vec2(q.x, SIZE.y - q.y)/SIZE).rgb;
-  // نوری که روی خطوط طلایی حرکت می‌کند و تپش آرام سحابی
-  float gold = smoothstep(.06, .4, c.r - c.b);
+// oy: بالای این عکس در دنیای مشترک (نسبت به عکس A)
+vec3 layer(sampler2D tex, int base, float oy){
+  vec2 cur, p = view(cur), pr = par();
+  float sc = cam - oy;                       // اسکرول نسبت به همین عکس
+  vec2 pl = vec2(p.x, p.y + sc), q = pl, sh; float d;
+  cur.y += sc;
+  for(int k = 0; k < 2; k++){                // اجسام نزدیک‌تر سریع‌تر از دورها می‌گذرند
+    scene(base, q, cur, d, sh);
+    q = pl + pr*(d - .25) - sh + vec2(0., sc*.22*(d - .25));
+  }
+  float yy = abs(q.y); yy = yy > 941. ? 1882. - yy : yy;  // بازتابِ لبه به‌جای کشیده شدن (بدون رگه)
+  vec3 c = texture2D(tex, vec2(q.x, SIZE.y - yy)/SIZE).rgb;
+  float gold = smoothstep(.06, .4, c.r - c.b);  // نوری که روی خطوط طلایی حرکت می‌کند
   float wave = pow(.5 + .5*sin(q.x*.011 + q.y*.006 - time*1.6), 8.);
   c += c * gold * (wave*.7 + .12*sin(time*1.3));
   c += vec3(0., .02, .07) * smoothstep(.1, .5, c.b - c.r) * (.5 + .5*sin(time*.5 + q.x*.004));
@@ -75,14 +93,16 @@ vec3 layer(sampler2D tex, int base, float sc){
 }
 
 void main(){
-  vec3 c = vec3(0.);
-  // گذار بین دو پس‌زمینه: محو شدن همراه با زوم (حس عبور از میان صحنه)
-  if(mixT < .999) c = layer(mapA, 0, 1. - .35*mixT);
-  if(mixT > .001) c = mix(c, layer(mapB, N, .65 + .35*mixT), smoothstep(0., 1., mixT));
-  vec2 cur, p = view(1., cur), pr = par();
-  for(int L = 1; L < 3; L++){ // دو لایه غبار ستاره‌ای
+  vec2 c0, p = view(c0), pr = par();
+  float ly = p.y + cam;
+  vec3 c = fog(vec2(p.x + pr.x*.3, (p.y + camAbs)*.9));
+  // لبه‌ی هر عکس در ابر محو می‌شود؛ دو عکس هیچ‌وقت هم‌زمان دیده نمی‌شوند
+  float aA = 1. - smoothstep(918., 1000., ly), aB = smoothstep(T - 80., T + 24., ly);
+  if(aA > 0.) c = mix(c, layer(mapA, 0, 0.), aA);
+  if(aB > 0.) c = mix(c, layer(mapB, N, T), aB);
+  for(int L = 1; L < 3; L++){ // دو لایه غبار ستاره‌ای که با اسکرول هم می‌روند
     float l = float(L);
-    vec2 g = (p + pr*l*.9 + vec2(time*4.*l, -time*1.5*l)) / (46.*l), id = floor(g);
+    vec2 g = (p + pr*l*.9 + vec2(time*4.*l, -time*1.5*l + camAbs*(.45 + .25*l))) / (46.*l), id = floor(g);
     vec2 f = fract(g) - .5 - (vec2(hash(id + 3.), hash(id + 7.)) - .5)*.7;
     c += vec3(.65,.75,1.) * step(.9, hash(id)) * smoothstep(.035, 0., length(f)) * (.35 + .3*sin(time*1.5 + hash(id)*40.));
   }
@@ -98,7 +118,8 @@ function Scene({ still }) {
     return {
       mapA: { value: maps[0] }, mapB: { value: maps[Math.min(1, maps.length - 1)] },
       obj: { value: Array.from({ length: MAXN * 2 }, () => new THREE.Vector4()) },
-      mouse: { value: new THREE.Vector2() }, time: { value: 0 }, aspect: { value: 1 }, mixT: { value: 0 },
+      mouse: { value: new THREE.Vector2() }, time: { value: 0 }, aspect: { value: 1 },
+      cam: { value: 0 }, camAbs: { value: 0 },
     };
   }, [maps]);
   useEffect(() => { // پیشرفت اسکرول (۰ تا ۱)
@@ -114,9 +135,8 @@ function Scene({ still }) {
     const u = mat.current.uniforms, s = st.current, n = maps.length;
     u.aspect.value = size.width / size.height;
     s.sp = still ? scrollP.v : s.sp + (scrollP.v - s.sp) * (1 - Math.exp(-4 * dt));
-    const f = s.sp * (n - 1), i = Math.min(Math.floor(f), Math.max(n - 2, 0)), j = Math.min(i + 1, n - 1);
-    const t = Math.min(1, Math.max(0, (f - i - 0.3) / 0.4));
-    u.mixT.value = n > 1 ? t * t * (3 - 2 * t) : 0;
+    const c = s.sp * (n - 1) * T, i = Math.min(Math.floor(c / T), Math.max(n - 2, 0)), j = Math.min(i + 1, n - 1);
+    u.cam.value = c - i * T; u.camAbs.value = c;
     if (i !== s.idx) {
       s.idx = i; u.mapA.value = maps[i]; u.mapB.value = maps[j];
       for (let k = 0; k < MAXN; k++) { u.obj.value[k].copy(OBJS[i][k]); u.obj.value[MAXN + k].copy(OBJS[j][k]); }
@@ -152,7 +172,7 @@ export default function Space3D() {
         </div>
       )}
       {/* ارتفاعِ اسکرول: هر پس‌زمینه یک صفحه. محتوای سایت را روی همین بگذارید */}
-      <div className="track" style={{ height: `${BACKGROUNDS.length * 100}vh` }} />
+      <div className="track" style={{ height: `${100 + (BACKGROUNDS.length - 1) * (T / 9.41)}vh` }} />
     </>
   );
 }
