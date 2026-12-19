@@ -1,178 +1,299 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Environment, Lightformer } from "@react-three/drei";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-const REF = 1672, MAXN = 24;
-// هر پس‌زمینه: عکس + اندازه‌ی عرضش + اجسام [x, y, شعاع, عمق] به پیکسلِ خودِ عکس.
-// شعاع منفی = جسم ثابت (سیاره، سحابی)، شعاع مثبت = شناور. عمق: ۰ دور، ۱ نزدیک.
-const BACKGROUNDS = [
-  { src: "/space.jpg", w: 1672, objects: [
-    [190, 90, -240, 0.25], [1540, 200, -290, 0.15], [90, 960, -390, 0.9],
-    [1340, 435, 205, 0.55], [1540, 690, 135, 0.8], [160, 515, 80, 0.62],
-    [1055, 238, 62, 0.55], [1605, 192, 40, 0.5], [365, 493, 58, 0.45],
-    [855, 665, 46, 0.4], [85, 290, 55, 0.42], [40, 625, 72, 0.75],
-    [515, 217, 40, 0.22], [525, 408, 28, 0.25], [535, 752, 34, 0.35],
-    [694, 772, 28, 0.3], [1136, 688, 30, 0.42], [1017, 527, 22, 0.35], [921, 295, 20, 0.28] ] },
-  { src: "/space2.jpg", w: 1508, objects: [
-    [170, -5, -330, 0.2], [500, 600, -260, 0.4], [820, 650, -220, 0.4], [1150, 610, -260, 0.4],
-    [1080, 345, -130, 0.1], [300, 1000, -400, 0.9], [626, 163, 45, 0.4], [1292, 415, 150, 0.45],
-    [951, 587, 22, 0.4], [290, 565, 150, 0.75], [1415, 672, 60, 0.7] ] },
-];
-const PAD = new THREE.Vector4(-9999, -9999, -1, 0);
-const OBJS = BACKGROUNDS.map(({ w, objects }) => Array.from({ length: MAXN }, (_, i) => {
-  const o = objects[i], k = REF / w;
-  return o ? new THREE.Vector4(o[0] * k, o[1] * k, o[2] * k, o[3]) : PAD;
-}));
-const scrollP = { v: 0 };
-const target = new THREE.Vector2();
+// دنیای سه‌بعدیِ پیوسته: دوربین با اسکرول در آن پایین می‌رود. تمام اجسام از روی نسبتِ صفحه چیده می‌شوند، پس روی هر اندازه‌ای (موبایل هم) در دیدند.
+const PAGES_MIN = 4, SH = 8.28; // SH: ارتفاعِ یک صفحه در عمق صفر
+const hh = (z) => Math.tan(Math.PI / 8) * (10 - z); // نیم‌ارتفاع دید در عمق z
+const mouse = new THREE.Vector2(), sm = new THREE.Vector2(), scroll = { v: 0 }, TIME = { value: 0 };
 
-const vert = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
-const GAP = 200, T = 941 + GAP; // فاصله‌ی بین دو عکس در دنیای مشترک (پیکسل مرجع)
-const frag = `
-#define N ${MAXN}
-uniform sampler2D mapA, mapB; uniform vec4 obj[${MAXN * 2}]; uniform vec2 mouse;
-uniform float time, aspect, cam, camAbs;
-varying vec2 vUv;
-const vec2 SIZE = vec2(1672., 941.);
-const float T = ${T}.;
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f);
-  return mix(mix(hash(i), hash(i + vec2(1.,0.)), f.x), mix(hash(i + vec2(0.,1.)), hash(i + vec2(1.,1.)), f.x), f.y); }
-vec2 par(){ return vec2(mouse.x*28. + sin(time*.15)*6., -mouse.y*18. + cos(time*.12)*4.); }
+const NOISE = `float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(mix(h3(i),h3(i+vec3(1.,0.,0.)),f.x),mix(h3(i+vec3(0.,1.,0.)),h3(i+vec3(1.,1.,0.)),f.x),f.y),
+mix(mix(h3(i+vec3(0.,0.,1.)),h3(i+vec3(1.,0.,1.)),f.x),mix(h3(i+vec3(0.,1.,1.)),h3(i+vec3(1.)),f.x),f.y),f.z);}
+float fbm(vec3 p){float s=0.,a=.5;for(int k=0;k<4;k++){s+=a*n3(p);p=p*2.1+3.7;a*=.5;}return s;}`;
+const LIGHT = `vec3(.55,.4,.7)`;
 
-// ابر سحابیِ تیره‌ی بین دو عکس
-vec3 fog(vec2 w){
-  float n = (sin(w.x*.0042 + sin(w.y*.003)*2. + time*.03) + sin(w.y*.0057 + sin(w.x*.0031)*2. - time*.02))*.25 + .5;
-  return vec3(.007, .013, .042) + vec3(.012, .04, .15)*smoothstep(.4, .95, n);
-}
-
-// نگاشت پیکسل صفحه به پیکسل عکس (cover) + محل نشانگر
-vec2 view(out vec2 cur){
-  float ia = SIZE.x / SIZE.y;
-  vec2 s = aspect > ia ? vec2(1., ia/aspect) : vec2(aspect/ia, 1.);
-  // روی صفحه‌ی عمودی، با حرکت انگشت می‌شود چپ و راستِ صحنه را دید
-  vec2 center = vec2(.5 + (aspect < 1. ? mouse.x*(.5 - s.x*.5) : 0.), .5), k = s*.95;
-  vec2 uv = (vUv - .5)*k + center, cu = mouse*.5*k + center;
-  cur = vec2(cu.x, 1. - cu.y)*SIZE;
-  return vec2(uv.x, 1. - uv.y)*SIZE;
-}
-
-// عمق هر نقطه + شناوریِ مستقلِ هر جسم و دور شدنِ ملایمش از نشانگر
-void scene(int base, vec2 p, vec2 cur, out float depth, out vec2 shift){
-  depth = smoothstep(780., 941., p.y) * .5; shift = vec2(0.);
-  for(int i = 0; i < N; i++){
-    vec4 o = obj[base + i];
-    float m = 1. - smoothstep(.85, 1.4, length(p - o.xy) / abs(o.z));
-    depth = mix(depth, o.w, m);
-    if(o.z > 0.){
-      float k = float(base + i); vec2 away = o.xy - cur;
-      shift += m * (vec2(sin(time*.45 + k*2.1)*3., sin(time*.6 + k*1.3)*6.)
-             + normalize(away + .001) * smoothstep(260., 0., length(away)) * 9.);
-    }
-  }
-}
-
-// oy: بالای این عکس در دنیای مشترک (نسبت به عکس A)
-vec3 layer(sampler2D tex, int base, float oy){
-  vec2 cur, p = view(cur), pr = par();
-  float sc = cam - oy;                       // اسکرول نسبت به همین عکس
-  vec2 pl = vec2(p.x, p.y + sc), q = pl, sh; float d;
-  cur.y += sc;
-  for(int k = 0; k < 2; k++){                // اجسام نزدیک‌تر سریع‌تر از دورها می‌گذرند
-    scene(base, q, cur, d, sh);
-    q = pl + pr*(d - .25) - sh + vec2(0., sc*.22*(d - .25));
-  }
-  float yy = abs(q.y); yy = yy > 941. ? 1882. - yy : yy;  // بازتابِ لبه به‌جای کشیده شدن (بدون رگه)
-  vec3 c = texture2D(tex, vec2(q.x, SIZE.y - yy)/SIZE).rgb;
-  float gold = smoothstep(.06, .4, c.r - c.b);  // نوری که روی خطوط طلایی حرکت می‌کند
-  float wave = pow(.5 + .5*sin(q.x*.011 + q.y*.006 - time*1.6), 8.);
-  c += c * gold * (wave*.7 + .12*sin(time*1.3));
-  c += vec3(0., .02, .07) * smoothstep(.1, .5, c.b - c.r) * (.5 + .5*sin(time*.5 + q.x*.004));
-  return c;
-}
-
+// ───── سیاره (سایه‌زن + جوّ آبی + شهرهای طلایی روی سمت تاریک + حلقه) ─────
+const vertP = `varying vec3 vP,vWN,vWP;void main(){vP=position;vWN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const planetFrag = `uniform float uSeed;varying vec3 vP,vWN,vWP;${NOISE}
 void main(){
-  vec2 c0, p = view(c0), pr = par();
-  float ly = p.y + cam;
-  vec3 c = fog(vec2(p.x + pr.x*.3, (p.y + camAbs)*.9));
-  // لبه‌ی هر عکس در ابر محو می‌شود؛ دو عکس هیچ‌وقت هم‌زمان دیده نمی‌شوند
-  float aA = 1. - smoothstep(918., 1000., ly), aB = smoothstep(T - 80., T + 24., ly);
-  if(aA > 0.) c = mix(c, layer(mapA, 0, 0.), aA);
-  if(aB > 0.) c = mix(c, layer(mapB, N, T), aB);
-  for(int L = 1; L < 3; L++){ // دو لایه غبار ستاره‌ای که با اسکرول هم می‌روند
-    float l = float(L);
-    vec2 g = (p + pr*l*.9 + vec2(time*4.*l, -time*1.5*l + camAbs*(.45 + .25*l))) / (46.*l), id = floor(g);
-    vec2 f = fract(g) - .5 - (vec2(hash(id + 3.), hash(id + 7.)) - .5)*.7;
-    c += vec3(.65,.75,1.) * step(.9, hash(id)) * smoothstep(.035, 0., length(f)) * (.35 + .3*sin(time*1.5 + hash(id)*40.));
-  }
-  gl_FragColor = vec4(c, 1.);
+  vec3 N=normalize(vWN),V=normalize(cameraPosition-vWP),L=normalize(${LIGHT});
+  vec3 q=normalize(vP)*2.4+uSeed*7.;
+  float c=fbm(q),cr=fbm(q*3.3+9.),dl=dot(N,L),lit=smoothstep(-.15,.7,dl);
+  vec3 base=mix(vec3(.006,.012,.035),vec3(.05,.08,.2),smoothstep(.3,.8,c))*(.45+cr*cr*1.6);
+  float fr=pow(1.-max(dot(N,V),0.),3.);
+  vec3 col=base*(.04+lit*3.2)+vec3(.1,.35,1.)*fr*(.03+lit*.9)+vec3(1.,.6,.25)*pow(max(dot(reflect(-L,N),V),0.),30.)*.12*lit;
+  float city=step(.87,n3(normalize(vP)*130.+uSeed))*smoothstep(.4,.6,c)*(1.-smoothstep(-.1,.3,dl));
+  gl_FragColor=vec4(col+vec3(1.,.62,.24)*city*1.8,1.);
 }`;
+const atmoFrag = `varying vec3 vP,vWN,vWP;void main(){
+  vec3 N=normalize(vWN),V=normalize(cameraPosition-vWP);
+  float f=pow(1.-max(dot(N,V),0.),4.5),lit=.12+.88*smoothstep(-.2,.7,dot(N,normalize(${LIGHT})));
+  gl_FragColor=vec4(vec3(.15,.42,1.)*f*lit*.7,1.);}`;
+const ringV = `varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const ringF = `uniform vec2 uR;varying vec3 vP;void main(){
+  float t=(length(vP.xy)-uR.x)/(uR.y-uR.x),b=.5+.5*sin(t*48.+sin(t*7.)*2.);
+  float a=smoothstep(0.,.15,t)*smoothstep(1.,.7,t)*(.04+.3*pow(b,3.));
+  gl_FragColor=vec4(mix(vec3(.5,.45,.6),vec3(1.,.78,.45),b),a);}`;
 
-function Scene({ still }) {
-  const maps = useLoader(THREE.TextureLoader, BACKGROUNDS.map((b) => b.src));
-  const invalidate = useThree((s) => s.invalidate);
-  const mat = useRef(), st = useRef({ sp: 0, idx: -1 });
-  const uniforms = useMemo(() => {
-    maps.forEach((m) => { m.minFilter = THREE.LinearFilter; m.generateMipmaps = false; });
-    return {
-      mapA: { value: maps[0] }, mapB: { value: maps[Math.min(1, maps.length - 1)] },
-      obj: { value: Array.from({ length: MAXN * 2 }, () => new THREE.Vector4()) },
-      mouse: { value: new THREE.Vector2() }, time: { value: 0 }, aspect: { value: 1 },
-      cam: { value: 0 }, camAbs: { value: 0 },
-    };
-  }, [maps]);
-  useEffect(() => { // پیشرفت اسکرول (۰ تا ۱)
-    const on = () => {
-      const h = document.documentElement.scrollHeight - innerHeight;
-      scrollP.v = h > 0 ? Math.min(1, Math.max(0, scrollY / h)) : 0;
-      invalidate();
-    };
-    on(); addEventListener("scroll", on, { passive: true }); addEventListener("resize", on);
-    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); };
-  }, [invalidate]);
-  useFrame(({ clock, size }, dt) => {
-    const u = mat.current.uniforms, s = st.current, n = maps.length;
-    u.aspect.value = size.width / size.height;
-    s.sp = still ? scrollP.v : s.sp + (scrollP.v - s.sp) * (1 - Math.exp(-4 * dt));
-    const c = s.sp * (n - 1) * T, i = Math.min(Math.floor(c / T), Math.max(n - 2, 0)), j = Math.min(i + 1, n - 1);
-    u.cam.value = c - i * T; u.camAbs.value = c;
-    if (i !== s.idx) {
-      s.idx = i; u.mapA.value = maps[i]; u.mapB.value = maps[j];
-      for (let k = 0; k < MAXN; k++) { u.obj.value[k].copy(OBJS[i][k]); u.obj.value[MAXN + k].copy(OBJS[j][k]); }
-    }
-    if (still) return;
-    u.time.value = clock.elapsedTime;
-    u.mouse.value.lerp(target, 1 - Math.exp(-2.5 * dt));
+// ───── نورِ طلاییِ متحرک روی خطوط و حلقه‌ها ─────
+const glowV = `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const glowF = `uniform float time,k,ph,loop;varying vec2 vUv;void main(){
+  float h=fract(vUv.x-time*.05-ph);
+  float a=(.25+pow(h,14.)*2.)*mix(sin(3.1416*vUv.x),1.,loop)*k;
+  gl_FragColor=vec4(vec3(1.,.72,.34)*a,1.);}`;
+
+// سایه‌ی مشترک برای همه‌ی خطوط درخشان
+const glowProps = { vertexShader: glowV, fragmentShader: glowF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+
+function useDrift(base, amp = 0.12, push = 0.4) { // شناوری + دورشدنِ نرم از نشانگر
+  const g = useRef(), v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ clock, camera }, dt) => {
+    const t = clock.elapsedTime + base[0] * 3 + base[1];
+    v.set(...base).project(camera);
+    const dx = v.x - sm.x, dy = v.y - sm.y, f = Math.max(0, 1 - Math.hypot(dx, dy) / 0.4) * push;
+    const p = g.current.position;
+    p.x = THREE.MathUtils.damp(p.x, base[0] + dx * f, 2, dt);
+    p.y = THREE.MathUtils.damp(p.y, base[1] + dy * f + Math.sin(t * 0.4) * amp, 2, dt);
+  });
+  return g;
+}
+
+function Glow({ core, halo, ph = 0, loop = 0 }) {
+  const mk = (k) => ({ time: TIME, k: { value: k }, ph: { value: ph }, loop: { value: loop } });
+  const a = useMemo(() => mk(1), []), b = useMemo(() => mk(0.09), []);
+  return (
+    <>
+      <mesh geometry={core}><shaderMaterial uniforms={a} {...glowProps} /></mesh>
+      <mesh geometry={halo}><shaderMaterial uniforms={b} {...glowProps} /></mesh>
+    </>
+  );
+}
+
+function Trail({ pts, ph }) {
+  const [core, halo] = useMemo(() => {
+    const c = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)));
+    return [new THREE.TubeGeometry(c, 160, 0.009, 4), new THREE.TubeGeometry(c, 160, 0.06, 6)];
+  }, [pts]);
+  useEffect(() => () => { core.dispose(); halo.dispose(); }, [core, halo]);
+  return <Glow core={core} halo={halo} ph={ph} />;
+}
+
+function OrbitRing({ r, tilt, speed, ph }) {
+  const g = useRef();
+  const [core, halo] = useMemo(() => [new THREE.TorusGeometry(r, 0.008, 6, 180), new THREE.TorusGeometry(r, 0.05, 6, 120)], [r]);
+  useEffect(() => () => { core.dispose(); halo.dispose(); }, [core, halo]);
+  useFrame((_, dt) => { g.current.rotation.z += dt * speed; });
+  return <group rotation={tilt}><group ref={g}><Glow core={core} halo={halo} ph={ph} loop={1} /></group></group>;
+}
+
+function Planet({ p, r, seed, ring }) {
+  const g = useDrift(p, 0.1, 0.3), body = useRef();
+  const u = useMemo(() => ({ uSeed: { value: seed } }), [seed]);
+  const ru = useMemo(() => ({ uR: { value: new THREE.Vector2(r * 1.45, r * 2.4) } }), [r]);
+  useFrame((_, dt) => { body.current.rotation.y += dt * 0.03; });
+  return (
+    <group ref={g} position={p}>
+      <mesh ref={body} rotation={[0.3, 0, 0.3]}>
+        <sphereGeometry args={[r, 64, 48]} />
+        <shaderMaterial uniforms={u} vertexShader={vertP} fragmentShader={planetFrag} />
+      </mesh>
+      <mesh scale={1.07}>
+        <sphereGeometry args={[r, 48, 32]} />
+        <shaderMaterial vertexShader={vertP} fragmentShader={atmoFrag} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      {ring && (
+        <mesh rotation={[1.25, 0.15, 0.3]}>
+          <ringGeometry args={[r * 1.45, r * 2.4, 160]} />
+          <shaderMaterial uniforms={ru} vertexShader={ringV} fragmentShader={ringF} transparent side={THREE.DoubleSide} depthWrite={false} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+// ───── ساختار هندسیِ تکه‌تکه با درزهای طلایی ─────
+const BOX = new RoundedBoxGeometry(1, 1, 1, 3, 0.1);
+const CELLS = [...Array(27).keys()].filter((k) => k !== 13).map((k) =>
+  new THREE.Vector3((k % 3) - 1, (Math.floor(k / 3) % 3) - 1, Math.floor(k / 9) - 1).multiplyScalar(0.7));
+const METAL = new THREE.MeshStandardMaterial({ color: "#3a5398", metalness: 1, roughness: 0.2, envMapIntensity: 2.6, emissive: "#0a1634", emissiveIntensity: 0.8 });
+const CORE = new THREE.MeshBasicMaterial({ color: "#ffb85c" });
+
+function Structure({ p, r }) {
+  const g = useDrift(p, 0.14, 0.35), parts = useRef();
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime, q = parts.current;
+    q.rotation.y += dt * 0.08; q.rotation.x += dt * 0.03;
+    q.children.forEach((c, k) => c.userData.h && c.position.copy(c.userData.h).multiplyScalar(1 + Math.sin(t * 0.6 + k) * 0.05));
   });
   return (
-    <mesh frustumCulled={false}>
-      <planeGeometry args={[2, 2]} />
-      <shaderMaterial ref={mat} uniforms={uniforms} vertexShader={vert} fragmentShader={frag} />
+    <group ref={g} position={p} scale={r / 1.05}>
+      <group ref={parts} rotation={[0.5, 0.7, 0.15]}>
+        {CELLS.map((c, k) => <mesh key={k} geometry={BOX} material={METAL} position={c} userData={{ h: c }} scale={0.52 + ((k * 37) % 17) / 100} />)}
+        <mesh geometry={BOX} material={CORE} scale={0.95} />
+      </group>
+      {[[2.4, [1.35, 0.1, 0.3], 0.14], [3, [1.1, -0.4, 0.1], -0.1]].map(([s, t, v], i) => <OrbitRing key={i} r={s} tilt={t} speed={v} ph={i * 0.4} />)}
+    </group>
+  );
+}
+
+// ───── سنگ‌ها (رگه‌های طلایی) و گوی‌های فلزی: instancing ─────
+const ROCK_GEO = new THREE.IcosahedronGeometry(1, 3), ORB_GEO = new THREE.SphereGeometry(1, 40, 32);
+const rockV = `${NOISE}varying vec3 vO,vWP;varying float vS;void main(){
+  mat4 im=instanceMatrix;float seed=im[3].x*3.1+im[3].y*1.7;vS=seed;
+  float d=fbm(position*1.5+seed)*1.1+(1.-abs(n3(position*3.+seed)*2.-1.))*.25;
+  vec3 p=position*(.55+d*.75);vO=p;vec4 w=modelMatrix*im*vec4(p,1.);vWP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const rockF = `${NOISE}varying vec3 vO,vWP;varying float vS;void main(){
+  vec3 N=normalize(cross(dFdx(vWP),dFdy(vWP))),V=normalize(cameraPosition-vWP),L=normalize(${LIGHT});
+  if(dot(N,V)<0.)N=-N;
+  float vein=smoothstep(.02,.0,abs(fbm(vO*2.2+vS)-.5)),lit=max(dot(N,L),0.),fr=pow(1.-max(dot(N,V),0.),2.5);
+  vec3 col=vec3(.025,.035,.075)*(.25+lit*2.8)+vec3(.05,.15,.5)*fr*.7+vec3(.9,.55,.2)*pow(max(dot(reflect(-L,N),V),0.),12.)*.35*lit;
+  gl_FragColor=vec4(col+vec3(1.,.62,.2)*vein*1.5,1.);}`;
+
+function Swarm({ items, geo, spin = 0.1, children }) {
+  const ref = useRef(), o = useMemo(() => new THREE.Object3D(), []), v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ clock, camera }) => {
+    const t = clock.elapsedTime;
+    items.forEach((it, i) => {
+      v.set(...it.p).project(camera);
+      const dx = v.x - sm.x, dy = v.y - sm.y, f = Math.max(0, 1 - Math.hypot(dx, dy) / 0.35) * 0.5;
+      o.position.set(it.p[0] + dx * f, it.p[1] + dy * f + Math.sin(t * 0.4 + i * 2.1) * 0.1, it.p[2]);
+      o.rotation.set(t * spin * it.a + i, t * spin + i * 1.3, i);
+      o.scale.set(it.r * it.sx, it.r * it.sy, it.r);
+      o.updateMatrix(); ref.current.setMatrixAt(i, o.matrix);
+    });
+    ref.current.instanceMatrix.needsUpdate = true;
+  });
+  return <instancedMesh key={items.length} ref={ref} args={[geo, undefined, items.length]} frustumCulled={false}>{children}</instancedMesh>;
+}
+
+// ───── ستاره‌ها و سحابی ─────
+function Stars({ count, aspect, pages }) {
+  const [pos, rnd] = useMemo(() => {
+    const p = new Float32Array(count * 3), r = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const z = -6 - Math.random() * 34;
+      p.set([(Math.random() * 2 - 1) * hh(z) * aspect * 1.1, 25 - Math.random() * ((pages + 0.5) * SH + 50), z], i * 3);
+      r[i] = Math.random();
+    }
+    return [p, r];
+  }, [count, aspect, pages]);
+  const u = useMemo(() => ({ time: TIME, px: { value: Math.min(devicePixelRatio, 2) } }), []);
+  return (
+    <points frustumCulled={false}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[pos, 3]} />
+        <bufferAttribute attach="attributes-aR" args={[rnd, 1]} />
+      </bufferGeometry>
+      <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
+        vertexShader={`attribute float aR;uniform float px;varying float vR;void main(){vR=aR;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=(1.2+aR*2.6+step(.94,aR)*5.)*px*22./-m.z;gl_Position=projectionMatrix*m;}`}
+        fragmentShader={`uniform float time;varying float vR;void main(){float d=length(gl_PointCoord-.5),a=smoothstep(.5,0.,d);a*=a*(.65+.35*sin(time*2.+vR*50.));
+          vec3 c=vR>.94?vec3(1.,.75,.4):mix(vec3(.45,.6,1.),vec3(1.),vR);gl_FragColor=vec4(c*a,1.);}`} />
+    </points>
+  );
+}
+
+function Nebula({ p, w, seed }) {
+  return (
+    <mesh position={p}>
+      <planeGeometry args={[w, w * 0.7]} />
+      <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={{ time: TIME, seed: { value: seed } }}
+        vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
+        fragmentShader={`uniform float time,seed;varying vec2 vUv;${NOISE}void main(){
+          float m=smoothstep(.5,.05,length((vUv-.5)*vec2(1.,1.4)));vec3 q=vec3(vUv*3.2,seed+time*.02);
+          float d=smoothstep(.3,.85,fbm(q+fbm(q*1.7)*1.3))*m;
+          gl_FragColor=vec4(mix(vec3(.02,.06,.25),vec3(.08,.28,.95),d)*d*.9,1.);}`} />
     </mesh>
   );
 }
 
-export default function Space3D() {
-  const [still, setStill] = useState(null);
+// ───── چیدمان: برای هر «صفحه» از اسکرول، یک مجموعه‌ی ثابت ─────
+function layout(pages) {
+  let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, o = (a, b) => a + r() * (b - a);
+  const L = { planets: [], structs: [], orbs: [], rocks: [], trails: [], nebulae: [] };
+  for (let k = 0; k < pages; k++) {
+    const side = k % 2 ? -1 : 1, h = k % 3;
+    if (h === 0) L.planets.push({ u: side * 0.55, v: k + 0.5, z: -4, f: 0.34, seed: k + 1, ring: true });
+    if (h === 1) L.structs.push({ u: side * 0.5, v: k + 0.5, z: 0, f: 0.36 });
+    if (h === 2) L.planets.push({ u: -side * 0.6, v: k + 0.4, z: -9, f: 0.5, seed: k + 5 });
+    L.planets.push({ u: -side * o(0.45, 0.85), v: k + o(0.6, 0.95), z: o(-12, -6), f: o(0.07, 0.12), seed: k + 20 });
+    L.nebulae.push({ u: o(-0.7, 0.7), v: k + o(0.2, 0.8), z: -o(18, 26), seed: k * 3.1 });
+    L.trails.push({ ph: r(), z: o(-5, 1), v: k + o(0.25, 0.75), dv: o(-0.25, 0.25) });
+    for (let i = 0; i < 3; i++) L.orbs.push({ u: o(-0.9, 0.9), v: k + o(0, 1), z: o(-3, 3), f: o(0.025, 0.05), sx: 1, sy: 1, a: 1 });
+    for (let i = 0; i < 3; i++) L.rocks.push({ u: o(-0.95, 0.95), v: k + o(0, 1), z: o(-4, 3), f: o(0.05, 0.1), sx: o(0.8, 1.4), sy: o(0.6, 1.1), a: o(0.5, 1.5) });
+  }
+  return L;
+}
+
+function World({ low, still, pages }) {
+  const aspect = useThree((s) => s.size.width / s.size.height), invalidate = useThree((s) => s.invalidate);
+  const k = THREE.MathUtils.clamp(aspect / 1.2, 0.55, 1), sc = useRef(0);
+  const L = useMemo(() => layout(pages), [pages]);
+  const at = (u, v, z) => [u * hh(z) * aspect * 0.9, -(v - 0.5) * SH, z], R = (f, z) => f * hh(z) * k;
+  const place = (a) => ({ ...a, p: at(a.u, a.v, a.z), r: R(a.f, a.z) });
   useEffect(() => {
-    const move = (e) => target.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
-    addEventListener("pointermove", move);
-    addEventListener("pointerdown", move);
-    setStill(matchMedia("(prefers-reduced-motion: reduce)").matches);
-    return () => { removeEventListener("pointermove", move); removeEventListener("pointerdown", move); };
+    const on = () => { scroll.v = scrollY / innerHeight; invalidate(); };
+    on(); addEventListener("scroll", on, { passive: true });
+    return () => removeEventListener("scroll", on);
+  }, [invalidate]);
+  useFrame(({ camera, clock }, dt) => {
+    if (!still) { TIME.value = clock.elapsedTime; sm.lerp(mouse, 1 - Math.exp(-3 * dt)); }
+    sc.current = still ? scroll.v : sc.current + (scroll.v - sc.current) * (1 - Math.exp(-6 * dt));
+    camera.position.set(sm.x * 0.7, -sc.current * SH + sm.y * 0.4, 10);
+    camera.rotation.set(sm.y * 0.03, -sm.x * 0.05, 0);
+  });
+  const orbs = L.orbs.map(place), rocks = L.rocks.map(place);
+  return (
+    <>
+      <color attach="background" args={["#02040f"]} />
+      <Stars count={Math.round((low ? 260 : 600) * (pages + 2))} aspect={aspect} pages={pages} />
+      {L.nebulae.map((n, i) => <Nebula key={i} p={at(n.u, n.v, n.z)} w={hh(n.z) * 3} seed={n.seed} />)}
+      {L.planets.map((a, i) => { const q = place(a); return <Planet key={i} p={q.p} r={q.r} seed={a.seed} ring={a.ring} />; })}
+      {L.structs.map((a, i) => { const q = place(a); return <Structure key={i} p={q.p} r={q.r} />; })}
+      {L.trails.map((t, i) => (
+        <Trail key={i} ph={t.ph} pts={[[-1.25, 0], [-0.35, 0.1], [0.5, -0.08], [1.3, 0.06 + t.dv]].map(([u, d]) => at(u, t.v + d, t.z))} />
+      ))}
+      <Swarm items={rocks} geo={ROCK_GEO}><shaderMaterial vertexShader={rockV} fragmentShader={rockF} /></Swarm>
+      <Swarm items={orbs} geo={ORB_GEO} spin={0.3}><meshStandardMaterial color="#a9bce8" metalness={1} roughness={0.07} envMapIntensity={1.6} /></Swarm>
+    </>
+  );
+}
+
+export default function Space3D() {
+  const [env, setEnv] = useState(null), [pages, setPages] = useState(PAGES_MIN);
+  useEffect(() => {
+    const move = (e) => mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    const measure = () => setPages(Math.max(PAGES_MIN, Math.ceil(document.documentElement.scrollHeight / innerHeight - 0.01)));
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.body); measure();
+    addEventListener("pointermove", move); addEventListener("pointerdown", move); addEventListener("resize", measure);
+    setEnv({ low: innerWidth < 768 || (navigator.hardwareConcurrency || 4) <= 4, still: matchMedia("(prefers-reduced-motion: reduce)").matches });
+    return () => { ro.disconnect(); removeEventListener("pointermove", move); removeEventListener("pointerdown", move); removeEventListener("resize", measure); };
   }, []);
   return (
     <>
-      {still !== null && (
+      {env && (
         <div className="space" aria-hidden="true">
-          <Canvas dpr={[1, 2]} gl={{ antialias: false }} frameloop={still ? "demand" : "always"}>
-            <Scene still={still} />
+          <Canvas dpr={env.low ? 1 : [1, 1.75]} frameloop={env.still ? "demand" : "always"} gl={{ antialias: !env.low }} camera={{ position: [0, 0, 10], fov: 45, near: 0.1, far: 90 }}>
+            <ambientLight color="#2a4590" intensity={1.2} />
+            <directionalLight position={[6, 4, 6]} color="#ffb85c" intensity={2.2} />
+            <directionalLight position={[-6, 2, -3]} color="#4f7dff" intensity={1.6} />
+            <Environment resolution={256} frames={1}>
+              <Lightformer position={[5, 2, -3]} scale={[2, 8, 1]} color="#4f7dff" intensity={5} />
+              <Lightformer position={[-5, -1, 2]} scale={[1, 5, 1]} color="#ffb85c" intensity={4} />
+              <Lightformer position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[8, 3, 1]} color="#9fbaff" intensity={3} />
+              <Lightformer position={[-3, 3, 8]} scale={[10, 3, 1]} color="#3b5fc0" intensity={3} />
+            </Environment>
+            <World {...env} pages={pages} />
           </Canvas>
         </div>
       )}
-      {/* ارتفاعِ اسکرول: هر پس‌زمینه یک صفحه. محتوای سایت را روی همین بگذارید */}
-      <div className="track" style={{ height: `${100 + (BACKGROUNDS.length - 1) * (T / 9.41)}vh` }} />
+      {/* ارتفاعِ اسکرول؛ وقتی محتوای سایت بلندتر شد، صحنه خودش بلندتر می‌شود */}
+      <div className="track" style={{ height: `${PAGES_MIN * 100}vh` }} />
     </>
   );
 }
