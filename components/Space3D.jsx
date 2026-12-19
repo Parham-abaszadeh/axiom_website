@@ -8,7 +8,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 // دنیای سه‌بعدیِ پیوسته: دوربین با اسکرول در آن پایین می‌رود. تمام اجسام از روی نسبتِ صفحه چیده می‌شوند، پس روی هر اندازه‌ای (موبایل هم) در دیدند.
 const PAGES_MIN = 4, SH = 8.28; // SH: ارتفاعِ یک صفحه در عمق صفر
 const hh = (z) => Math.tan(Math.PI / 8) * (10 - z); // نیم‌ارتفاع دید در عمق z
-const mouse = new THREE.Vector2(), sm = new THREE.Vector2(), scroll = { v: 0 }, TIME = { value: 0 };
+const scroll = { v: 0 }, TIME = { value: 0 };
 
 const NOISE = `float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -21,19 +21,22 @@ const LIGHT = `vec3(.55,.4,.7)`;
 const vertP = `varying vec3 vP,vWN,vWP;void main(){vP=position;vWN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const planetFrag = `uniform float uSeed;varying vec3 vP,vWN,vWP;${NOISE}
 void main(){
-  vec3 N=normalize(vWN),V=normalize(cameraPosition-vWP),L=normalize(${LIGHT});
-  vec3 q=normalize(vP)*2.4+uSeed*7.;
-  float c=fbm(q),cr=fbm(q*3.3+9.),dl=dot(N,L),lit=smoothstep(-.15,.7,dl);
-  vec3 base=mix(vec3(.006,.012,.035),vec3(.05,.08,.2),smoothstep(.3,.8,c))*(.45+cr*cr*1.6);
-  float fr=pow(1.-max(dot(N,V),0.),3.);
-  vec3 col=base*(.04+lit*3.2)+vec3(.1,.35,1.)*fr*(.03+lit*.9)+vec3(1.,.6,.25)*pow(max(dot(reflect(-L,N),V),0.),30.)*.12*lit;
-  float city=step(.87,n3(normalize(vP)*130.+uSeed))*smoothstep(.4,.6,c)*(1.-smoothstep(-.1,.3,dl));
-  gl_FragColor=vec4(col+vec3(1.,.62,.24)*city*1.8,1.);
+  vec3 N0=normalize(vWN),V=normalize(cameraPosition-vWP),L=normalize(${LIGHT});
+  vec3 q=normalize(vP)*2.6+uSeed*7.;
+  float c=fbm(q),e=.025;
+  vec3 g=vec3(fbm(q+vec3(e,0.,0.)),fbm(q+vec3(0.,e,0.)),fbm(q+vec3(0.,0.,e)))-c;
+  vec3 N=normalize(N0-4.*(g-N0*dot(g,N0)));
+  float dl=dot(N0,L),lit=smoothstep(-.05,.8,dot(N,L));
+  vec3 base=mix(vec3(.01,.016,.034),vec3(.075,.095,.17),smoothstep(.35,.7,c));
+  vec3 col=base*(.03+lit*3.4)+vec3(.25,.5,1.)*pow(1.-max(dot(N0,V),0.),4.)*smoothstep(0.,.6,dl)*1.1;
+  float net=smoothstep(.03,.0,abs(fbm(q*7.+3.)-.5))*smoothstep(.42,.58,c)*(1.-smoothstep(-.05,.25,dl));
+  col+=vec3(1.,.6,.22)*(net+step(.92,n3(normalize(vP)*150.+uSeed))*.5)*(1.-smoothstep(-.05,.25,dl))*1.5;
+  gl_FragColor=vec4(col,1.);
 }`;
 const atmoFrag = `varying vec3 vP,vWN,vWP;void main(){
   vec3 N=normalize(vWN),V=normalize(cameraPosition-vWP);
-  float f=pow(1.-max(dot(N,V),0.),4.5),lit=.12+.88*smoothstep(-.2,.7,dot(N,normalize(${LIGHT})));
-  gl_FragColor=vec4(vec3(.15,.42,1.)*f*lit*.7,1.);}`;
+  float f=pow(1.-max(dot(N,V),0.),6.),lit=.12+.88*smoothstep(-.2,.7,dot(N,normalize(${LIGHT})));
+  gl_FragColor=vec4(vec3(.15,.42,1.)*f*lit*.4,1.);}`;
 const ringV = `varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 const ringF = `uniform vec2 uR;varying vec3 vP;void main(){
   float t=(length(vP.xy)-uR.x)/(uR.y-uR.x),b=.5+.5*sin(t*48.+sin(t*7.)*2.);
@@ -50,16 +53,9 @@ const glowF = `uniform float time,k,ph,loop;varying vec2 vUv;void main(){
 // سایه‌ی مشترک برای همه‌ی خطوط درخشان
 const glowProps = { vertexShader: glowV, fragmentShader: glowF, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 
-function useDrift(base, amp = 0.12, push = 0.4) { // شناوری + دورشدنِ نرم از نشانگر
-  const g = useRef(), v = useMemo(() => new THREE.Vector3(), []);
-  useFrame(({ clock, camera }, dt) => {
-    const t = clock.elapsedTime + base[0] * 3 + base[1];
-    v.set(...base).project(camera);
-    const dx = v.x - sm.x, dy = v.y - sm.y, f = Math.max(0, 1 - Math.hypot(dx, dy) / 0.4) * push;
-    const p = g.current.position;
-    p.x = THREE.MathUtils.damp(p.x, base[0] + dx * f, 2, dt);
-    p.y = THREE.MathUtils.damp(p.y, base[1] + dy * f + Math.sin(t * 0.4) * amp, 2, dt);
-  });
+function useDrift(base, amp = 0.12) { // شناوریِ آرام؛ ماوس فقط لایه‌ی تاریک را کنار می‌زند و صحنه را تکان نمی‌دهد
+  const g = useRef();
+  useFrame(({ clock }) => { g.current.position.y = base[1] + Math.sin(clock.elapsedTime * 0.4 + base[0] * 3 + base[1]) * amp; });
   return g;
 }
 
@@ -91,7 +87,21 @@ function OrbitRing({ r, tilt, speed, ph }) {
   return <group rotation={tilt}><group ref={g}><Glow core={core} halo={halo} ph={ph} loop={1} /></group></group>;
 }
 
-function Planet({ p, r, seed, ring }) {
+function Flare({ pos }) {
+  const g = useMemo(() => { const b = new THREE.BufferGeometry(); b.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); return b; }, [pos]);
+  const u = useMemo(() => ({ time: TIME, px: { value: Math.min(devicePixelRatio, 2) } }), []);
+  return (
+    <points geometry={g} frustumCulled={false}>
+      <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
+        vertexShader={`uniform float px;void main(){gl_PointSize=110.*px;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
+        fragmentShader={`uniform float time;void main(){vec2 c=gl_PointCoord-.5;float d=length(c);
+          float a=(exp(-d*16.)*.9+max(exp(-abs(c.x)*70.)*exp(-abs(c.y)*5.),exp(-abs(c.y)*70.)*exp(-abs(c.x)*5.))*.7)*(.85+.15*sin(time*1.7));
+          gl_FragColor=vec4(vec3(1.,.78,.45)*a,1.);}`} />
+    </points>
+  );
+}
+
+function Planet({ p, r, seed, ring, flare }) {
   const g = useDrift(p, 0.1, 0.3), body = useRef();
   const u = useMemo(() => ({ uSeed: { value: seed } }), [seed]);
   const ru = useMemo(() => ({ uR: { value: new THREE.Vector2(r * 1.45, r * 2.4) } }), [r]);
@@ -106,6 +116,7 @@ function Planet({ p, r, seed, ring }) {
         <sphereGeometry args={[r, 48, 32]} />
         <shaderMaterial vertexShader={vertP} fragmentShader={atmoFrag} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
+      {flare && <Flare pos={[r * 0.78, r * 0.58, r * 0.1]} />}
       {ring && (
         <mesh rotation={[1.25, 0.15, 0.3]}>
           <ringGeometry args={[r * 1.45, r * 2.4, 160]} />
@@ -120,7 +131,9 @@ function Planet({ p, r, seed, ring }) {
 const BOX = new RoundedBoxGeometry(1, 1, 1, 3, 0.1);
 const CELLS = [...Array(27).keys()].filter((k) => k !== 13).map((k) =>
   new THREE.Vector3((k % 3) - 1, (Math.floor(k / 3) % 3) - 1, Math.floor(k / 9) - 1).multiplyScalar(0.7));
-const METAL = new THREE.MeshStandardMaterial({ color: "#3a5398", metalness: 1, roughness: 0.2, envMapIntensity: 2.6, emissive: "#0a1634", emissiveIntensity: 0.8 });
+const METAL = new THREE.MeshStandardMaterial({ color: "#1a2a52", metalness: 0.95, roughness: 0.16, envMapIntensity: 2.4, emissive: "#050a18" });
+const EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+const EDGE_MAT = new THREE.LineBasicMaterial({ color: "#ffb85c", transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending });
 const CORE = new THREE.MeshBasicMaterial({ color: "#ffb85c" });
 
 function Structure({ p, r }) {
@@ -133,7 +146,7 @@ function Structure({ p, r }) {
   return (
     <group ref={g} position={p} scale={r / 1.05}>
       <group ref={parts} rotation={[0.5, 0.7, 0.15]}>
-        {CELLS.map((c, k) => <mesh key={k} geometry={BOX} material={METAL} position={c} userData={{ h: c }} scale={0.52 + ((k * 37) % 17) / 100} />)}
+        {CELLS.map((c, k) => <mesh key={k} geometry={BOX} material={METAL} position={c} userData={{ h: c }} scale={0.52 + ((k * 37) % 17) / 100}>{k % 3 === 0 && <lineSegments geometry={EDGES} material={EDGE_MAT} scale={1.002} />}</mesh>)}
         <mesh geometry={BOX} material={CORE} scale={0.95} />
       </group>
       {[[2.4, [1.35, 0.1, 0.3], 0.14], [3, [1.1, -0.4, 0.1], -0.1]].map(([s, t, v], i) => <OrbitRing key={i} r={s} tilt={t} speed={v} ph={i * 0.4} />)}
@@ -155,13 +168,11 @@ const rockF = `${NOISE}varying vec3 vO,vWP;varying float vS;void main(){
   gl_FragColor=vec4(col+vec3(1.,.62,.2)*vein*1.5,1.);}`;
 
 function Swarm({ items, geo, spin = 0.1, children }) {
-  const ref = useRef(), o = useMemo(() => new THREE.Object3D(), []), v = useMemo(() => new THREE.Vector3(), []);
-  useFrame(({ clock, camera }) => {
+  const ref = useRef(), o = useMemo(() => new THREE.Object3D(), []);
+  useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     items.forEach((it, i) => {
-      v.set(...it.p).project(camera);
-      const dx = v.x - sm.x, dy = v.y - sm.y, f = Math.max(0, 1 - Math.hypot(dx, dy) / 0.35) * 0.5;
-      o.position.set(it.p[0] + dx * f, it.p[1] + dy * f + Math.sin(t * 0.4 + i * 2.1) * 0.1, it.p[2]);
+      o.position.set(it.p[0], it.p[1] + Math.sin(t * 0.4 + i * 2.1) * 0.1, it.p[2]);
       o.rotation.set(t * spin * it.a + i, t * spin + i * 1.3, i);
       o.scale.set(it.r * it.sx, it.r * it.sy, it.r);
       o.updateMatrix(); ref.current.setMatrixAt(i, o.matrix);
@@ -241,10 +252,9 @@ function World({ low, still, pages }) {
     return () => removeEventListener("scroll", on);
   }, [invalidate]);
   useFrame(({ camera, clock }, dt) => {
-    if (!still) { TIME.value = clock.elapsedTime; sm.lerp(mouse, 1 - Math.exp(-3 * dt)); }
+    if (!still) TIME.value = clock.elapsedTime;
     sc.current = still ? scroll.v : sc.current + (scroll.v - sc.current) * (1 - Math.exp(-6 * dt));
-    camera.position.set(sm.x * 0.7, -sc.current * SH + sm.y * 0.4, 10);
-    camera.rotation.set(sm.y * 0.03, -sm.x * 0.05, 0);
+    camera.position.set(0, -sc.current * SH, 10);
   });
   const orbs = L.orbs.map(place), rocks = L.rocks.map(place);
   return (
@@ -252,7 +262,7 @@ function World({ low, still, pages }) {
       <color attach="background" args={["#02040f"]} />
       <Stars count={Math.round((low ? 260 : 600) * (pages + 2))} aspect={aspect} pages={pages} />
       {L.nebulae.map((n, i) => <Nebula key={i} p={at(n.u, n.v, n.z)} w={hh(n.z) * 3} seed={n.seed} />)}
-      {L.planets.map((a, i) => { const q = place(a); return <Planet key={i} p={q.p} r={q.r} seed={a.seed} ring={a.ring} />; })}
+      {L.planets.map((a, i) => { const q = place(a); return <Planet key={i} p={q.p} r={q.r} seed={a.seed} ring={a.ring} flare={a.f >= 0.3} />; })}
       {L.structs.map((a, i) => { const q = place(a); return <Structure key={i} p={q.p} r={q.r} />; })}
       {L.trails.map((t, i) => (
         <Trail key={i} ph={t.ph} pts={[[-1.25, 0], [-0.35, 0.1], [0.5, -0.08], [1.3, 0.06 + t.dv]].map(([u, d]) => at(u, t.v + d, t.z))} />
@@ -266,13 +276,12 @@ function World({ low, still, pages }) {
 export default function Space3D() {
   const [env, setEnv] = useState(null), [pages, setPages] = useState(PAGES_MIN);
   useEffect(() => {
-    const move = (e) => mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     const measure = () => setPages(Math.max(PAGES_MIN, Math.ceil(document.documentElement.scrollHeight / innerHeight - 0.01)));
     const ro = new ResizeObserver(measure);
     ro.observe(document.body); measure();
-    addEventListener("pointermove", move); addEventListener("pointerdown", move); addEventListener("resize", measure);
+    addEventListener("resize", measure);
     setEnv({ low: innerWidth < 768 || (navigator.hardwareConcurrency || 4) <= 4, still: matchMedia("(prefers-reduced-motion: reduce)").matches });
-    return () => { ro.disconnect(); removeEventListener("pointermove", move); removeEventListener("pointerdown", move); removeEventListener("resize", measure); };
+    return () => { ro.disconnect(); removeEventListener("resize", measure); };
   }, []);
   return (
     <>
