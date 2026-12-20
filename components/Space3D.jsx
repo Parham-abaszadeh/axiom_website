@@ -9,7 +9,7 @@ import { ATLASES2, SPRITES2 } from "./spriteAtlas2";
 const ALL = [...SPRITES.map((q) => ({ ...q, at: 0, aw: ATLAS.w, ah: ATLAS.h })), ...SPRITES2.map((q) => ({ ...q, aw: ATLASES2[q.at].w, ah: ATLASES2[q.at].h, at: q.at + 1 }))];
 
 // دنیای سه‌بعدیِ پیوسته: دوربین با اسکرول در آن پایین می‌رود. تمام اجسام از روی نسبتِ صفحه چیده می‌شوند، پس روی هر اندازه‌ای (موبایل هم) در دیدند.
-const PAGES_MIN = 6, SH = 8.28; // SH: ارتفاعِ یک صفحه در عمق صفر
+const PAGES_MIN = 11, SH = 8.28; // SH: ارتفاعِ یک صفحه در عمق صفر
 const hh = (z) => Math.tan(Math.PI / 8) * (10 - z); // نیم‌ارتفاع دید در عمق z
 const scroll = { v: 0 }, TIME = { value: 0 };
 
@@ -138,18 +138,18 @@ function Nebula({ p, w, seed }) {
 const BIG = ALL.filter((q) => q.g === "big" && q.at > 0).concat(ALL.filter((q) => q.g === "hero"));
 const MID = ALL.filter((q) => q.g === "mid" && q.at > 0).concat(ALL.filter((q) => q.g === "mid" && !q.at));
 const SMALL = ALL.filter((q) => q.g === "small");
+const STEP = 0.5; // فاصله‌ی عمودیِ دو جسم پشت‌سرهم (به واحد ارتفاع صفحه)؛ بیشتر = اجسام از هم دورتر
 function layout(pages) {
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, o = (a, b) => a + r() * (b - a);
   const L = { sprites: [], trails: [], nebulae: [] };
   const add = (q, u, v, z, m) => L.sprites.push({ q, u, v, z, m });
-  let bi = 0, mi = 0;
+  let bi = 0, mi = 0, n = 0;
+  for (let v = 0.3; v < pages; v += STEP, n++) { // یک جسم بعد از دیگری، یک‌درمیان بزرگ و متوسط، چپ و راست
+    const big = n % 2 === 0, sign = [1, -1, -1, 1][n % 4];
+    add(big ? BIG[bi++ % BIG.length] : MID[mi++ % MID.length], sign * (big ? o(0.45, 0.75) : o(0.2, 0.45)), v, big ? o(-7, -3) : o(-4, 0), o(0.95, 1.15));
+  }
   for (let k = 0; k < pages; k++) {
-    const side = k % 2 ? -1 : 1;
-    add(BIG[bi++ % BIG.length], side * o(0.4, 0.7), k + 0.3, o(-7, -3), o(0.95, 1.15));
-    add(BIG[bi++ % BIG.length], -side * o(0.4, 0.7), k + 0.78, o(-7, -3), o(0.95, 1.15));
-    add(MID[mi++ % MID.length], -side * o(0.05, 0.35), k + 0.55, o(-4, 0), o(0.95, 1.1));
-    add(MID[mi++ % MID.length], side * o(0.1, 0.4), k + 1.0, o(-4, 0), o(0.95, 1.1));
-    for (let i = 0; i < 3; i++) add(SMALL[Math.floor(r() * SMALL.length)], o(-0.95, 0.95), k + o(0, 1), o(-8, 2), o(0.8, 1.4));
+    for (let i = 0; i < 2; i++) add(SMALL[Math.floor(r() * SMALL.length)], o(-0.95, 0.95), k + o(0, 1), o(-8, 2), o(0.8, 1.4));
     L.nebulae.push({ u: o(-0.7, 0.7), v: k + o(0.2, 0.8), z: -o(18, 26), seed: k * 3.1 });
     L.trails.push({ ph: r(), z: o(-5, 1), v: k + o(0.25, 0.75), dv: o(-0.25, 0.25) });
   }
