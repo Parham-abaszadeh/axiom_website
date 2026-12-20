@@ -13,11 +13,12 @@ export const hh = (z) => Math.tan(Math.PI / 8) * (10 - z); // نیم‌ارتف�
 
 // ───── تنظیمات چیدمان ─────
 export const SPACING = {
-  gap: 0.12,       // کمترین فاصله‌ی لبه‌ی دو جسمِ بزرگ/متوسط روی صفحه (به واحد ارتفاع صفحه‌ی نمایش، ۰.۱۲ ≈ ۱۲٪). بیشتر = اجسام از هم دورتر
-  gapSmall: 0.07,  // همین فاصله برای اجسام ریز
-  step: 0.5,       // فاصله‌ی عمودیِ دو جسمِ بزرگ/متوسط پشت‌سرهم (به واحد صفحه)
+  gap: 0.16,       // کمترین فاصله‌ی لبه‌ی دو جسمِ بزرگ/متوسط روی صفحه (به واحد ارتفاع صفحه‌ی نمایش، ۰.۱۶ ≈ ۱۶٪). بیشتر = اجسام از هم دورتر
+  gapSmall: 0.09,  // همین فاصله برای اجسام ریز
+  step: 0.6,       // فاصله‌ی عمودیِ دو جسمِ بزرگ/متوسط پشت‌سرهم (به واحد صفحه). بیشتر = اجسام کمتر و خلوت‌تر
   maxPush: 1.6,    // اگر جایی جا نبود، جسم حداکثر این‌قدر (به صفحه) پایین‌تر می‌رود
 };
+const LANES = [-0.6, 0, 0.6]; // ستون‌ها: چپ، وسط، راست (نسبت به نیم‌عرض صفحه)
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -84,21 +85,25 @@ export function layout(pages, aspect = 1.78) {
   };
   const put = (item, b) => { L.sprites.push(item); boxes.push(b); };
 
-  // ۱) اجسام بزرگ و متوسط، یکی در میان از راست و چپ. اگر جا نبود: طرفِ دیگر، عمقِ دیگر، یا کمی پایین‌تر
+  // ۱) اجسام بزرگ و متوسط روی سه ستون (راست، چپ، وسط) می‌چرخند؛ دو جسمِ پشت‌سرهم هیچ‌وقت در یک ستون نیستند.
+  //    اگر در ستونِ خودش جا نبود: ستونِ دیگر، عمقِ دیگر، یا کمی پایین‌تر
   let bi = 0, mi = 0, n = 0, bhV = -9;
+  const gap = SPACING.gap + 0.03; // کمی حاشیه، چون چیدمان با شکل صفحه‌ی گردشده حساب می‌شود
   for (let v0 = 0.3; v0 < pages; v0 += SPACING.step, n++) {
     const big = n % 2 === 0, q = big ? BIG[bi++ % BIG.length] : MID[mi++ % MID.length];
-    const side = [1, -1, -1, 1][n % 4];
+    const pref = (Math.floor(n / 3) % 2 ? [0, 2, 1] : [2, 0, 1])[n % 3];
+    const lanes = [pref, ...(pref === 1 ? [0, 2] : [2 - pref, 1])];
     let done = false;
     for (let push = 0; push <= SPACING.maxPush && !done; push += 0.1) {
       const v = v0 + push;
       if (v >= pages) break;
-      for (let t = 0; t < 14 && !done; t++) {
+      for (let t = 0; t < 12 && !done; t++) {
+        const lane = lanes[t < 5 ? 0 : t < 9 ? 1 : 2];
         const item = {
-          q, v, u: (t < 7 ? side : -side) * o(0.35, 0.85),
+          q, v, u: LANES[lane] + o(-0.1, 0.1),
           z: big ? o(-6, -3) : o(-3, -1), m: o(0.95, 1.1),
         };
-        const b = fits(item, SPACING.gap);
+        const b = fits(item, gap);
         if (b) { put(item, b); done = true; if (q.k === "blackhole") bhV = v; }
       }
     }
