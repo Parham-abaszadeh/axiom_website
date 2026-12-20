@@ -143,15 +143,21 @@ function layout(pages) {
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, o = (a, b) => a + r() * (b - a);
   const L = { sprites: [], trails: [], nebulae: [] };
   const add = (q, u, v, z, m) => L.sprites.push({ q, u, v, z, m });
-  let bi = 0, mi = 0, n = 0;
-  for (let v = 0.3; v < pages; v += STEP, n++) { // یک جسم بعد از دیگری، یک‌درمیان بزرگ و متوسط، چپ و راست
-    const big = n % 2 === 0, sign = [1, -1, -1, 1][n % 4];
-    add(big ? BIG[bi++ % BIG.length] : MID[mi++ % MID.length], sign * (big ? o(0.45, 0.75) : o(0.2, 0.45)), v, big ? o(-7, -3) : o(-4, 0), o(0.95, 1.15));
+  // خطِ راست و چپ برای اجسام بزرگ و متوسط، خطِ وسط فقط برای اجسام ریز: هیچ‌کدام روی هم نمی‌افتند
+  let bi = 0, mi = 0, n = 0, bhV = -9;
+  for (let v = 0.3; v < pages; v += STEP, n++) {
+    const big = n % 2 === 0, q = big ? BIG[bi++ % BIG.length] : MID[mi++ % MID.length];
+    if (q.k === "blackhole") bhV = v;
+    add(q, [1, -1, -1, 1][n % 4] * o(0.6, 0.8), v, big ? o(-6, -3) : o(-3, -1), o(0.95, 1.1));
   }
   for (let k = 0; k < pages; k++) {
-    for (let i = 0; i < 2; i++) add(SMALL[Math.floor(r() * SMALL.length)], o(-0.95, 0.95), k + o(0, 1), o(-8, 2), o(0.8, 1.4));
+    for (let i = 0; i < 2; i++) { // دور سیاهچاله هیچ جسمی نیست
+      const v = k + o(0, 1), q = SMALL[Math.floor(r() * SMALL.length)];
+      if (Math.abs(v - bhV) > 0.8) add(q, o(-0.18, 0.18), v, o(-8, 2), o(0.8, 1.3));
+    }
     L.nebulae.push({ u: o(-0.7, 0.7), v: k + o(0.2, 0.8), z: -o(18, 26), seed: k * 3.1 });
-    L.trails.push({ ph: r(), z: o(-5, 1), v: k + o(0.25, 0.75), dv: o(-0.25, 0.25) });
+    const tv = k + o(0.25, 0.75), tr = { ph: r(), z: o(-5, 1), v: tv, dv: o(-0.25, 0.25) };
+    if (Math.abs(tv - bhV) > 0.9) L.trails.push(tr);
   }
   return L;
 }
