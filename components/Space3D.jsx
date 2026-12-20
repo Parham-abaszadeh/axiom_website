@@ -2,15 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
-import { ATLAS, SPRITES } from "./spriteAtlas";
-import { ATLASES2, SPRITES2 } from "./spriteAtlas2";
-
-// همه‌ی اجسام: اطلس ۰ = بریده‌های عکس‌های اول، بقیه = ۲۰ جسمِ جدید
-const ALL = [...SPRITES.map((q) => ({ ...q, at: 0, aw: ATLAS.w, ah: ATLAS.h })), ...SPRITES2.map((q) => ({ ...q, aw: ATLASES2[q.at].w, ah: ATLASES2[q.at].h, at: q.at + 1 }))];
+import { ATLAS } from "./spriteAtlas";
+import { ATLASES2 } from "./spriteAtlas2";
+import { layout, hh, SH } from "./sceneLayout"; // چیدمانِ بدون روی‌هم‌افتادن در sceneLayout.js
 
 // دنیای سه‌بعدیِ پیوسته: دوربین با اسکرول در آن پایین می‌رود. تمام اجسام از روی نسبتِ صفحه چیده می‌شوند، پس روی هر اندازه‌ای (موبایل هم) در دیدند.
-const PAGES_MIN = 11, SH = 8.28; // SH: ارتفاعِ یک صفحه در عمق صفر
-const hh = (z) => Math.tan(Math.PI / 8) * (10 - z); // نیم‌ارتفاع دید در عمق z
+const PAGES_MIN = 11;
 const scroll = { v: 0 }, TIME = { value: 0 };
 
 const NOISE = `float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
@@ -134,40 +131,13 @@ function Nebula({ p, w, seed }) {
   );
 }
 
-// ───── چیدمان: برای هر «صفحه» از اسکرول، دو جسم بزرگ، دو جسم متوسط و چند جسم ریز ─────
-const BIG = ALL.filter((q) => q.g === "big" && q.at > 0).concat(ALL.filter((q) => q.g === "hero"));
-const MID = ALL.filter((q) => q.g === "mid" && q.at > 0).concat(ALL.filter((q) => q.g === "mid" && !q.at));
-const SMALL = ALL.filter((q) => q.g === "small");
-const STEP = 0.5; // فاصله‌ی عمودیِ دو جسم پشت‌سرهم (به واحد ارتفاع صفحه)؛ بیشتر = اجسام از هم دورتر
-function layout(pages) {
-  let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, o = (a, b) => a + r() * (b - a);
-  const L = { sprites: [], trails: [], nebulae: [] };
-  const add = (q, u, v, z, m) => L.sprites.push({ q, u, v, z, m });
-  // خطِ راست و چپ برای اجسام بزرگ و متوسط، خطِ وسط فقط برای اجسام ریز: هیچ‌کدام روی هم نمی‌افتند
-  let bi = 0, mi = 0, n = 0, bhV = -9;
-  for (let v = 0.3; v < pages; v += STEP, n++) {
-    const big = n % 2 === 0, q = big ? BIG[bi++ % BIG.length] : MID[mi++ % MID.length];
-    if (q.k === "blackhole") bhV = v;
-    add(q, [1, -1, -1, 1][n % 4] * o(0.6, 0.8), v, big ? o(-6, -3) : o(-3, -1), o(0.95, 1.1));
-  }
-  for (let k = 0; k < pages; k++) {
-    for (let i = 0; i < 2; i++) { // دور سیاهچاله هیچ جسمی نیست
-      const v = k + o(0, 1), q = SMALL[Math.floor(r() * SMALL.length)];
-      if (Math.abs(v - bhV) > 0.8) add(q, o(-0.18, 0.18), v, o(-8, 2), o(0.8, 1.3));
-    }
-    L.nebulae.push({ u: o(-0.7, 0.7), v: k + o(0.2, 0.8), z: -o(18, 26), seed: k * 3.1 });
-    const tv = k + o(0.25, 0.75), tr = { ph: r(), z: o(-5, 1), v: tv, dv: o(-0.25, 0.25) };
-    if (Math.abs(tv - bhV) > 0.9) L.trails.push(tr);
-  }
-  return L;
-}
-
 function World({ low, still, pages }) {
   const aspect = useThree((s) => s.size.width / s.size.height), invalidate = useThree((s) => s.invalidate);
   const k = THREE.MathUtils.clamp(aspect / 1.2, 0.55, 1), sc = useRef(0);
   const texs = useLoader(THREE.TextureLoader, [ATLAS.src, ...ATLASES2.map((a) => a.src)]);
   useMemo(() => texs.forEach((t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; }), [texs]);
-  const L = useMemo(() => layout(pages), [pages]);
+  const qa = Math.max(0.3, Math.round(aspect * 10) / 10); // چیدمان به شکل صفحه بستگی دارد؛ برای جلوگیری از جابه‌جایی‌های ریز، گرد می‌شود
+  const L = useMemo(() => layout(pages, qa), [pages, qa]);
   const at = (u, v, z) => [u * hh(z) * aspect * 0.9, -(v - 0.5) * SH, z];
   useEffect(() => {
     const on = () => { scroll.v = scrollY / innerHeight; invalidate(); };
