@@ -3,9 +3,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { ATLAS, SPRITES } from "./spriteAtlas";
+import { ATLASES2, SPRITES2 } from "./spriteAtlas2";
+
+// همه‌ی اجسام: اطلس ۰ = بریده‌های عکس‌های اول، بقیه = ۲۰ جسمِ جدید
+const ALL = [...SPRITES.map((q) => ({ ...q, at: 0, aw: ATLAS.w, ah: ATLAS.h })), ...SPRITES2.map((q) => ({ ...q, aw: ATLASES2[q.at].w, ah: ATLASES2[q.at].h, at: q.at + 1 }))];
 
 // دنیای سه‌بعدیِ پیوسته: دوربین با اسکرول در آن پایین می‌رود. تمام اجسام از روی نسبتِ صفحه چیده می‌شوند، پس روی هر اندازه‌ای (موبایل هم) در دیدند.
-const PAGES_MIN = 4, SH = 8.28; // SH: ارتفاعِ یک صفحه در عمق صفر
+const PAGES_MIN = 6, SH = 8.28; // SH: ارتفاعِ یک صفحه در عمق صفر
 const hh = (z) => Math.tan(Math.PI / 8) * (10 - z); // نیم‌ارتفاع دید در عمق z
 const scroll = { v: 0 }, TIME = { value: 0 };
 
@@ -60,19 +64,31 @@ function OrbitRing({ r, tilt, speed, ph }) {
   return <group rotation={tilt}><group ref={g}><Glow core={core} halo={halo} ph={ph} loop={1} /></group></group>;
 }
 
-// هر جسم یک صفحه‌ی سه‌بعدی در عمق خودش است؛ پارالاکسِ اسکرول از خودِ دوربینِ پرسپکتیو می‌آید
+// هر جسم یک صفحه‌ی سه‌بعدی در عمق خودش است؛ پارالاکسِ اسکرول از خودِ دوربینِ پرسپکتیو می‌آید.
+// حرکتِ زنده: شناوری، چرخش آرام، تپشِ نور و لغزشِ افقی
 function Sprite({ tex, q, r, p, seed }) {
-  const g = useDrift(p, 0.08);
-  const u = useMemo(() => ({ map: { value: tex }, rect: { value: new THREE.Vector4(q.x / ATLAS.w, 1 - (q.y + q.h) / ATLAS.h, q.w / ATLAS.w, q.h / ATLAS.h) }, ell: { value: q.hard ? 0 : 1 } }), [tex, q]);
-  useFrame(({ clock }) => { if (!q.hard) g.current.rotation.z = Math.sin(clock.elapsedTime * 0.12 + seed) * 0.05; });
+  const g = useDrift(p, 0.08), spin = useRef(0);
+  const u = useMemo(() => ({
+    map: { value: tex }, rect: { value: new THREE.Vector4(q.x / q.aw, 1 - (q.y + q.h) / q.ah, q.w / q.aw, q.h / q.ah) },
+    ell: { value: q.hard || q.noEll ? 0 : 1 }, uI: { value: 1 },
+  }), [tex, q]);
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime, o = g.current;
+    u.uI.value = 1 + (q.pulse || 0) * Math.sin(t * 1.2 + seed * 3);
+    if (q.hard) return;
+    spin.current += dt * (q.spin || 0);
+    o.rotation.z = q.spin ? spin.current : Math.sin(t * 0.12 + seed) * 0.05;
+    if (q.sway) o.position.x = p[0] + Math.sin(t * 0.07 + seed) * q.sway * r;
+  });
   return (
     <group ref={g} position={p}>
       <mesh scale={[r * 2 * (q.w / q.h), r * 2, 1]}>
         <planeGeometry args={[1, 1]} />
         <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
           vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
-          fragmentShader={`uniform sampler2D map;uniform vec4 rect;uniform float ell;varying vec2 vUv;void main(){
-            vec3 c=texture2D(map,rect.xy+vUv*rect.zw).rgb;float e=ell>.5?1.-smoothstep(.55,1.,length((vUv-.5)*2.)):1.;gl_FragColor=vec4(max(c-.035,0.)/.965*e,1.);}`} />
+          fragmentShader={`uniform sampler2D map;uniform vec4 rect;uniform float ell,uI;varying vec2 vUv;void main(){
+            vec3 c=texture2D(map,rect.xy+vUv*rect.zw).rgb;float e=ell>.5?1.-smoothstep(.55,1.,length((vUv-.5)*2.)):1.;
+            gl_FragColor=vec4(max(c-.035,0.)/.965*e*uI,1.);}`} />
       </mesh>
     </group>
   );
@@ -118,17 +134,22 @@ function Nebula({ p, w, seed }) {
   );
 }
 
-// ───── چیدمان: برای هر «صفحه» از اسکرول، یک مجموعه‌ی ثابت ─────
-const HEROES = ["cube", "planet2", "galaxy", "ringed", "limb"];
+// ───── چیدمان: برای هر «صفحه» از اسکرول، دو جسم بزرگ، دو جسم متوسط و چند جسم ریز ─────
+const BIG = ALL.filter((q) => q.g === "big" && q.at > 0).concat(ALL.filter((q) => q.g === "hero"));
+const MID = ALL.filter((q) => q.g === "mid" && q.at > 0).concat(ALL.filter((q) => q.g === "mid" && !q.at));
+const SMALL = ALL.filter((q) => q.g === "small");
 function layout(pages) {
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, o = (a, b) => a + r() * (b - a);
-  const by = (g) => SPRITES.filter((q) => q.g === g), pick = (a) => a[Math.floor(r() * a.length)];
   const L = { sprites: [], trails: [], nebulae: [] };
+  const add = (q, u, v, z, m) => L.sprites.push({ q, u, v, z, m });
+  let bi = 0, mi = 0;
   for (let k = 0; k < pages; k++) {
-    const hero = SPRITES.find((q) => q.k === HEROES[k % HEROES.length]);
-    L.sprites.push({ q: hero, u: (k % 2 ? -1 : 1) * o(0.35, 0.6), v: k + 0.5, z: o(-5, -2), m: o(1, 1.2) });
-    for (let i = 0; i < 3; i++) L.sprites.push({ q: pick(by("mid")), u: o(-0.9, 0.9), v: k + o(0, 1), z: o(-6, 1), m: o(0.9, 1.3) });
-    for (let i = 0; i < 5; i++) L.sprites.push({ q: pick(by("small")), u: o(-0.95, 0.95), v: k + o(0, 1), z: o(-8, 2), m: o(0.8, 1.4) });
+    const side = k % 2 ? -1 : 1;
+    add(BIG[bi++ % BIG.length], side * o(0.4, 0.7), k + 0.3, o(-7, -3), o(0.95, 1.15));
+    add(BIG[bi++ % BIG.length], -side * o(0.4, 0.7), k + 0.78, o(-7, -3), o(0.95, 1.15));
+    add(MID[mi++ % MID.length], -side * o(0.05, 0.35), k + 0.55, o(-4, 0), o(0.95, 1.1));
+    add(MID[mi++ % MID.length], side * o(0.1, 0.4), k + 1.0, o(-4, 0), o(0.95, 1.1));
+    for (let i = 0; i < 3; i++) add(SMALL[Math.floor(r() * SMALL.length)], o(-0.95, 0.95), k + o(0, 1), o(-8, 2), o(0.8, 1.4));
     L.nebulae.push({ u: o(-0.7, 0.7), v: k + o(0.2, 0.8), z: -o(18, 26), seed: k * 3.1 });
     L.trails.push({ ph: r(), z: o(-5, 1), v: k + o(0.25, 0.75), dv: o(-0.25, 0.25) });
   }
@@ -138,8 +159,8 @@ function layout(pages) {
 function World({ low, still, pages }) {
   const aspect = useThree((s) => s.size.width / s.size.height), invalidate = useThree((s) => s.invalidate);
   const k = THREE.MathUtils.clamp(aspect / 1.2, 0.55, 1), sc = useRef(0);
-  const tex = useLoader(THREE.TextureLoader, ATLAS.src);
-  useMemo(() => { tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; }, [tex]);
+  const texs = useLoader(THREE.TextureLoader, [ATLAS.src, ...ATLASES2.map((a) => a.src)]);
+  useMemo(() => texs.forEach((t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; }), [texs]);
   const L = useMemo(() => layout(pages), [pages]);
   const at = (u, v, z) => [u * hh(z) * aspect * 0.9, -(v - 0.5) * SH, z];
   useEffect(() => {
@@ -161,10 +182,10 @@ function World({ low, still, pages }) {
         <Trail key={i} ph={t.ph} pts={[[-1.25, 0], [-0.35, 0.1], [0.5, -0.08], [1.3, 0.06 + t.dv]].map(([u, d]) => at(u, t.v + d, t.z))} />
       ))}
       {L.sprites.map((a, i) => {
-        const q = a.q, r = (q.h / 941) * a.m * hh(a.z) * k, hw = hh(a.z) * aspect, wx = r * (q.w / q.h);
+        const q = a.q, r = (q.f ?? q.h / 941) * a.m * hh(a.z) * k, hw = hh(a.z) * aspect, wx = r * (q.w / q.h);
         // جسمی که به لبه‌ی صفحه می‌چسبد، لبه‌ی سخت‌ش همیشه بیرون از دید می‌ماند
         const x = q.hard === "l" ? -hw * 1.03 + wx : q.hard === "r" ? hw * 1.03 - wx : a.u * hw * 0.85;
-        return <Sprite key={i} tex={tex} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} />;
+        return <Sprite key={i} tex={texs[q.at]} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} />;
       })}
     </>
   );
