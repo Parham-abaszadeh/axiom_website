@@ -9,6 +9,9 @@ import { layout, hh, SH } from "./sceneLayout"; // چیدمانِ بدون رو�
 // دنیای سه‌بعدیِ پیوسته: دوربین با اسکرول در آن پایین می‌رود. تمام اجسام از روی نسبتِ صفحه چیده می‌شوند، پس روی هر اندازه‌ای (موبایل هم) در دیدند.
 const PAGES_MIN = 11;
 const scroll = { v: 0 }, TIME = { value: 0 };
+const POINTER = { x: 0, y: 0, px: 0, py: 0, sp: 0, on: false }; // جای ماوس در مختصات صفحه (-۱ تا ۱) و سرعتش
+const sstep = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const _v = new THREE.Vector3();
 
 const NOISE = `float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -63,30 +66,88 @@ function OrbitRing({ r, tilt, speed, ph }) {
 
 // هر جسم یک صفحه‌ی سه‌بعدی در عمق خودش است؛ پارالاکسِ اسکرول از خودِ دوربینِ پرسپکتیو می‌آید.
 // حرکتِ زنده: شناوری، چرخش آرام، تپشِ نور و لغزشِ افقی
-function Sprite({ tex, q, r, p, seed }) {
-  const g = useDrift(p, 0.08), spin = useRef(0);
+// وقتی ماوس روی جسم می‌آید: برجسته می‌شود (نورِ برجسته‌نما از سمتِ ماوس)، به سمتِ ماوس می‌چرخد و بزرگ می‌شود،
+// با فنرِ نرم کمی بالا و پایین می‌پرد و مثل ژله می‌لرزد
+const HOVER = {
+  pop: 0.1,       // چقدر موقعِ رفتنِ ماوس روی جسم بزرگ شود
+  tilt: 0.38,     // چرخش به سمتِ ماوس (رادیان)
+  shift: 0.12,    // کشیده شدن جسم به سمتِ ماوس (نسبت به اندازه‌اش)
+  relief: 1,      // شدتِ برجسته‌نمایی (۰ = خاموش)
+  jelly: 1,       // شدتِ لرزشِ ژله‌ای (۰ = خاموش)
+  stiffness: 120, // سفتیِ فنر (بیشتر = سریع‌تر)
+  damping: 10,    // میرایی (کمتر = بیشتر می‌پرد)
+};
+
+function Sprite({ tex, q, r, p, seed, live }) {
+  const g = useDrift(p, 0.08), s = useRef(), m = useRef(), spin = useRef(0);
+  const st = useRef({ h: 0, hv: 0, e: 0, dx: 0, dy: 0 }).current;
   const u = useMemo(() => ({
     map: { value: tex }, rect: { value: new THREE.Vector4(q.x / q.aw, 1 - (q.y + q.h) / q.ah, q.w / q.aw, q.h / q.ah) },
     ell: { value: q.hard || q.noEll ? 0 : 1 }, uI: { value: 1 },
+    texel: { value: new THREE.Vector2(1 / q.aw, 1 / q.ah) }, hov: { value: 0 }, wob: { value: 0 }, light: { value: new THREE.Vector2() }, time: TIME,
   }), [tex, q]);
-  useFrame(({ clock }, dt) => {
-    const t = clock.elapsedTime, o = g.current;
-    u.uI.value = 1 + (q.pulse || 0) * Math.sin(t * 1.2 + seed * 3);
+  useFrame(({ clock, camera, size }, dtRaw) => {
+    const t = clock.elapsedTime, o = g.current, dt = Math.min(dtRaw, 1 / 30);
+    let boost = 1;
+    if (live && !q.hard) {
+      // ماوس کجای این جسم است؟ (۱ = لبه‌ی جسم)
+      _v.copy(o.position).project(camera);
+      const hz = hh(p[2]), hxN = (r * (q.w / q.h)) / (hz * (size.width / size.height)), hyN = r / hz;
+      const rx = (POINTER.x - _v.x) / hxN, ry = (POINTER.y - _v.y) / hyN;
+      const target = POINTER.on ? 1 - sstep(0.55, 1.15, Math.hypot(rx, ry)) : 0;
+      // فنرِ نرم: کمی از هدف رد می‌شود و برمی‌گردد، پس زنده و ژله‌ای حس می‌شود
+      st.hv += (HOVER.stiffness * (target - st.h) - HOVER.damping * st.hv) * dt;
+      st.h += st.hv * dt;
+      st.e = Math.min(1, st.e + (Math.abs(st.hv) * 0.1 + Math.min(POINTER.sp, 5) * Math.max(st.h, 0) * 0.08) * dt) * Math.exp(-2.4 * dt);
+      const sm = 1 - Math.exp(-9 * dt);
+      st.dx += (THREE.MathUtils.clamp(rx, -1, 1) - st.dx) * sm; st.dy += (THREE.MathUtils.clamp(ry, -1, 1) - st.dy) * sm;
+      const h = st.h, hc = THREE.MathUtils.clamp(h, 0, 1), jel = st.e * HOVER.jelly * Math.sin(t * 15) * 0.06, base = (1 + HOVER.pop * h) * (1 + 0.012 * hc * Math.sin(t * 2.6 + seed));
+      m.current.rotation.set(-st.dy * HOVER.tilt * h * 0.9, st.dx * HOVER.tilt * h, 0);
+      m.current.position.set(st.dx * r * (q.w / q.h) * HOVER.shift * h, st.dy * r * HOVER.shift * h, 0);
+      m.current.scale.set(base * (1 + jel), base * (1 - jel), 1);
+      const a = -(s.current?.rotation.z || 0), c = Math.cos(a), sn = Math.sin(a);
+      u.light.value.set(st.dx * c - st.dy * sn, st.dx * sn + st.dy * c);
+      u.hov.value = hc * HOVER.relief; u.wob.value = (st.e + 0.12 * hc) * HOVER.jelly; // حتی وقتی ماوس ثابت است، کمی زنده می‌ماند
+      boost += 0.3 * hc;
+    }
+    u.uI.value = (1 + (q.pulse || 0) * Math.sin(t * 1.2 + seed * 3)) * boost;
     if (q.hard) return;
     spin.current += dt * (q.spin || 0);
-    o.rotation.z = q.spin ? spin.current : Math.sin(t * 0.12 + seed) * 0.05;
+    s.current.rotation.z = q.spin ? spin.current : Math.sin(t * 0.12 + seed) * 0.05;
     if (q.sway) o.position.x = p[0] + Math.sin(t * 0.07 + seed) * q.sway * r;
   });
   return (
     <group ref={g} position={p}>
-      <mesh scale={[r * 2 * (q.w / q.h), r * 2, 1]}>
-        <planeGeometry args={[1, 1]} />
-        <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
-          vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
-          fragmentShader={`uniform sampler2D map;uniform vec4 rect;uniform float ell,uI;varying vec2 vUv;void main(){
-            vec3 c=texture2D(map,rect.xy+vUv*rect.zw).rgb;float e=ell>.5?1.-smoothstep(.55,1.,length((vUv-.5)*2.)):1.;
-            gl_FragColor=vec4(max(c-.035,0.)/.965*e*uI,1.);}`} />
-      </mesh>
+      <group ref={m}>
+        <group ref={s}>
+          <mesh scale={[r * 2 * (q.w / q.h), r * 2, 1]}>
+            <planeGeometry args={[1, 1]} />
+            <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
+              vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
+              fragmentShader={`uniform sampler2D map;uniform vec4 rect;uniform vec2 texel,light;uniform float ell,uI,hov,wob,time;varying vec2 vUv;
+                vec3 T(vec2 uv){return texture2D(map,rect.xy+uv*rect.zw).rgb;}
+                float L(vec2 uv){return dot(T(uv),vec3(.3,.59,.11));}
+                void main(){
+                  vec2 uv=vUv;
+                  uv+=wob*.014*vec2(sin(uv.y*9.+time*7.),cos(uv.x*9.+time*6.));
+                  vec3 c=max(T(uv)-.035,0.)/.965;
+                  float e=ell>.5?1.-smoothstep(.55,1.,length((vUv-.5)*2.)):1.;
+                  float h=clamp(hov,0.,1.);
+                  if(hov>.003){
+                    vec2 s1=2.*texel/rect.zw,s2=6.*texel/rect.zw;
+                    vec2 gr=vec2(L(uv+vec2(s1.x,0.))-L(uv-vec2(s1.x,0.)),L(uv+vec2(0.,s1.y))-L(uv-vec2(0.,s1.y)))
+                           +.8*vec2(L(uv+vec2(s2.x,0.))-L(uv-vec2(s2.x,0.)),L(uv+vec2(0.,s2.y))-L(uv-vec2(0.,s2.y)));
+                    vec3 n=normalize(vec3(-gr*6.,1.));
+                    vec3 ld=normalize(vec3(light*.9,.6));
+                    float dif=max(dot(n,ld),0.),spc=pow(max(dot(n,normalize(ld+vec3(0.,0.,1.))),0.),28.);
+                    float k=smoothstep(.02,.25,dot(c,vec3(.33)));
+                    c*=mix(1.,.3+dif*1.25,h*.95);
+                    c+=vec3(1.,.82,.55)*spc*k*h*.8;
+                  }
+                  gl_FragColor=vec4(c*e*uI,1.);}`} />
+          </mesh>
+        </group>
+      </group>
     </group>
   );
 }
@@ -142,10 +203,25 @@ function World({ low, still, pages }) {
   useEffect(() => {
     const on = () => { scroll.v = scrollY / innerHeight; invalidate(); };
     on(); addEventListener("scroll", on, { passive: true });
-    return () => removeEventListener("scroll", on);
+    const move = (e) => {
+      POINTER.x = (e.clientX / innerWidth) * 2 - 1; POINTER.y = 1 - (e.clientY / innerHeight) * 2;
+      if (!POINTER.on) { POINTER.px = POINTER.x; POINTER.py = POINTER.y; POINTER.sp = 0; }
+      POINTER.on = true;
+    };
+    const off = () => { POINTER.on = false; };
+    const up = (e) => e.pointerType !== "mouse" && off();
+    addEventListener("pointermove", move); addEventListener("pointerdown", move); addEventListener("pointerup", up);
+    addEventListener("pointercancel", off); addEventListener("blur", off); document.documentElement.addEventListener("pointerleave", off);
+    return () => {
+      removeEventListener("scroll", on);
+      removeEventListener("pointermove", move); removeEventListener("pointerdown", move); removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", off); removeEventListener("blur", off); document.documentElement.removeEventListener("pointerleave", off);
+    };
   }, [invalidate]);
   useFrame(({ camera, clock }, dt) => {
     if (!still) TIME.value = clock.elapsedTime;
+    POINTER.sp += (Math.hypot(POINTER.x - POINTER.px, POINTER.y - POINTER.py) / Math.max(dt, 1e-3) - POINTER.sp) * 0.25;
+    POINTER.px = POINTER.x; POINTER.py = POINTER.y;
     sc.current = still ? scroll.v : sc.current + (scroll.v - sc.current) * (1 - Math.exp(-6 * dt));
     camera.position.set(0, -sc.current * SH, 10);
   });
@@ -161,7 +237,7 @@ function World({ low, still, pages }) {
         const q = a.q, r = (q.f ?? q.h / 941) * a.m * hh(a.z) * k, hw = hh(a.z) * aspect, wx = r * (q.w / q.h);
         // جسمی که به لبه‌ی صفحه می‌چسبد، لبه‌ی سخت‌ش همیشه بیرون از دید می‌ماند
         const x = q.hard === "l" ? -hw * 1.03 + wx : q.hard === "r" ? hw * 1.03 - wx : a.u * hw * 0.85;
-        return <Sprite key={i} tex={texs[q.at]} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} />;
+        return <Sprite key={i} tex={texs[q.at]} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} live={!still} />;
       })}
     </>
   );
