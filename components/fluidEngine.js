@@ -179,11 +179,20 @@ export function createFluidReveal(canvas, options = {}) {
       }
     };
     const leave = () => { active = false; };
-    const up = (e) => e.pointerType !== "mouse" && leave();
-    const root = document.documentElement;
-    events.push([window, "pointermove", move], [window, "pointerdown", move], [window, "pointerup", up],
-      [window, "pointercancel", leave], [window, "blur", leave], [root, "pointerleave", leave], [window, "resize", resize]);
-    events.forEach(([el, n, fn]) => el.addEventListener(n, fn));
+    // موبایل: به محض اینکه انگشت صفحه را اسکرول می‌کند، مرورگر pointer eventها را cancel می‌کند و فقط touchmove ادامه دارد.
+    // پس لمس را از touch eventها می‌خوانیم تا موقعِ اسکرول هم لایه‌ی تیره کنار برود (نه فقط وقتی انگشت ثابت است)
+    const isTouch = (e) => e.pointerType === "touch";
+    const pMove = (e) => { if (!isTouch(e)) move(e); };
+    const pUp = (e) => { if (e.pointerType === "pen") leave(); };
+    const pLeave = (e) => { if (!isTouch(e)) leave(); };
+    const tMove = (e) => { const t = e.touches[0]; if (t) move(t); };
+    const tEnd = (e) => { if (!e.touches.length) leave(); };
+    const root = document.documentElement, passive = { passive: true };
+    events.push([window, "pointermove", pMove], [window, "pointerdown", pMove], [window, "pointerup", pUp],
+      [window, "pointercancel", pLeave], [window, "blur", leave], [root, "pointerleave", pLeave], [window, "resize", resize],
+      [window, "touchstart", tMove, passive], [window, "touchmove", tMove, passive],
+      [window, "touchend", tEnd, passive], [window, "touchcancel", tEnd, passive]);
+    events.forEach(([el, n, fn, o]) => el.addEventListener(n, fn, o));
 
     // ───────── کمک‌ها ─────────
     const edgeLow = Math.max(0.01, 0.32 - 0.4 * C.softness);
@@ -369,7 +378,7 @@ export function createFluidReveal(canvas, options = {}) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
-      events.forEach(([el, n, fn]) => el.removeEventListener(n, fn));
+      events.forEach(([el, n, fn, o]) => el.removeEventListener(n, fn, o));
       trash.forEach((f) => f());
     },
   };

@@ -205,13 +205,18 @@ function World({ low, still, pages }) {
       POINTER.on = true;
     };
     const off = () => { POINTER.on = false; };
-    const up = (e) => e.pointerType !== "mouse" && off();
-    addEventListener("pointermove", move); addEventListener("pointerdown", move); addEventListener("pointerup", up);
-    addEventListener("pointercancel", off); addEventListener("blur", off); document.documentElement.addEventListener("pointerleave", off);
+    // موبایل: با شروعِ اسکرول، مرورگر pointer eventها را cancel می‌کند و فقط touchmove ادامه دارد؛ پس لمس را از touch eventها می‌خوانیم
+    const isTouch = (e) => e.pointerType === "touch";
+    const pMove = (e) => { if (!isTouch(e)) move(e); }, pUp = (e) => { if (e.pointerType === "pen") off(); }, pOff = (e) => { if (!isTouch(e)) off(); };
+    const tMove = (e) => { const t = e.touches[0]; if (t) move(t); }, tEnd = (e) => { if (!e.touches.length) off(); };
+    const root = document.documentElement, passive = { passive: true };
+    const ev = [[window, "pointermove", pMove], [window, "pointerdown", pMove], [window, "pointerup", pUp], [window, "pointercancel", pOff],
+      [window, "blur", off], [root, "pointerleave", pOff], [window, "touchstart", tMove, passive], [window, "touchmove", tMove, passive],
+      [window, "touchend", tEnd, passive], [window, "touchcancel", tEnd, passive]];
+    ev.forEach(([el, n, fn, o]) => el.addEventListener(n, fn, o));
     return () => {
       removeEventListener("scroll", on);
-      removeEventListener("pointermove", move); removeEventListener("pointerdown", move); removeEventListener("pointerup", up);
-      removeEventListener("pointercancel", off); removeEventListener("blur", off); document.documentElement.removeEventListener("pointerleave", off);
+      ev.forEach(([el, n, fn, o]) => el.removeEventListener(n, fn, o));
     };
   }, [invalidate]);
   useFrame(({ camera, clock }, dt) => {
