@@ -66,30 +66,24 @@ function OrbitRing({ r, tilt, speed, ph }) {
 
 // هر جسم یک صفحه‌ی سه‌بعدی در عمق خودش است؛ پارالاکسِ اسکرول از خودِ دوربینِ پرسپکتیو می‌آید.
 // حرکتِ زنده: شناوری، چرخش آرام، تپشِ نور و لغزشِ افقی
-// وقتی ماوس روی جسم می‌آید: خودِ جسم بزرگ نمی‌شود؛ فقط همان نقطه‌ای که ماوس رویش است آرام‌آرام و کم برآمده می‌شود،
-// و مثل نقش‌برجسته‌های سایت immersive نورِ نرمی از جای ماوس روی سطحش می‌افتد. چرخش و تکان و لرزشی در کار نیست.
+// وقتی ماوس روی جسم می‌آید: اندازه‌اش هیچ تغییری نمی‌کند (بدون زوم)؛ فقط مثل نقش‌برجسته‌های سایت immersive
+// نورِ نرمی از جای ماوس روی سطحش می‌افتد و برجسته‌اش می‌کند. چرخش و تکان و لرزشی هم در کار نیست.
 const HOVER = {
-  zoom: 0.09,       // مقدارِ برآمدگیِ زیر ماوس (۰.۰۹ ≈ ۱۰٪ بزرگ‌نمایی در مرکزش؛ ۰ = خاموش)
-  radius: 0.55,     // پهنای برآمدگی نسبت به اندازه‌ی جسم
-  growSpeed: 1.2,     // سرعتِ آمدنِ برآمدگی (کمتر = آهسته‌تر)
-  shrinkSpeed: 1,   // سرعتِ رفتنش
-  follow: 3.5,       // نرمیِ دنبال کردنِ ماوس توسط برآمدگی (کمتر = با تأخیر بیشتر)
-  relief: 1,        // شدتِ برجسته‌نمایی با نور (۰ = خاموش، بیشتر از ۱ = برجسته‌تر)
-  glow: 0.08,       // چقدر جسم روشن‌تر شود
-  live: 1,          // شدتِ زنده بودنِ آرام (نفسِ برجستگی و لغزشِ نور؛ ۰ = ثابت)
-  inSpeed: 1.8,     // سرعتِ آمدنِ نور و برجستگی
-  outSpeed: 1.5,     // سرعتِ رفتنشان
-  glide: 6,         // نرمیِ دنبال کردنِ ماوس توسط نور
+  relief: 1,     // شدتِ برجسته‌نمایی با نور (۰ = خاموش، بیشتر از ۱ = برجسته‌تر)
+  glow: 0.08,    // چقدر جسم روشن‌تر شود
+  live: 1,       // شدتِ زنده بودنِ آرام (نفسِ برجستگی و لغزشِ نور؛ ۰ = ثابت)
+  inSpeed: 1.8,  // سرعتِ آمدنِ برجستگی (کمتر = آهسته‌تر)
+  outSpeed: 1.5, // سرعتِ رفتنِ برجستگی
+  glide: 6,      // نرمیِ دنبال کردنِ ماوس توسط نور
 };
 
 function Sprite({ tex, q, r, p, seed, live }) {
   const g = useDrift(p, 0.08), s = useRef(), spin = useRef(0);
-  const st = useRef({ h: 0, b: 0, dx: 0, dy: 0, bx: 0, by: 0 }).current;
+  const st = useRef({ h: 0, dx: 0, dy: 0 }).current;
   const u = useMemo(() => ({
     map: { value: tex }, rect: { value: new THREE.Vector4(q.x / q.aw, 1 - (q.y + q.h) / q.ah, q.w / q.aw, q.h / q.ah) },
     ell: { value: q.hard || q.noEll ? 0 : 1 }, uI: { value: 1 },
     texel: { value: new THREE.Vector2(1 / q.aw, 1 / q.ah) }, hov: { value: 0 }, light: { value: new THREE.Vector2() },
-    bul: { value: new THREE.Vector4(0, 0, 0, 0.5) }, ar: { value: q.w / q.h },
   }), [tex, q]);
   useFrame(({ clock, camera, size }, dtRaw) => {
     const t = clock.elapsedTime, o = g.current, dt = Math.min(dtRaw, 1 / 30);
@@ -103,16 +97,13 @@ function Sprite({ tex, q, r, p, seed, live }) {
       const cx = THREE.MathUtils.clamp(rx, -1.5, 1.5), cy = THREE.MathUtils.clamp(ry, -1.5, 1.5);
       const ease = (v, k1, k2) => v + (target - v) * (1 - Math.exp(-(target > v ? k1 : k2) * dt)); // نرم می‌آید و نرم می‌رود، بدون فنر
       st.h = ease(st.h, HOVER.inSpeed, HOVER.outSpeed);
-      st.b = ease(st.b, HOVER.growSpeed, HOVER.shrinkSpeed); // برآمدگی از برجستگیِ نور هم آهسته‌تر است
-      const hc = sstep(0, 1, st.h), bc = sstep(0, 1, st.b);
-      const sm = st.h < 0.02 ? 1 : 1 - Math.exp(-HOVER.glide * dt), sb = st.b < 0.02 ? 1 : 1 - Math.exp(-HOVER.follow * dt);
+      const hc = sstep(0, 1, st.h);
+      const sm = st.h < 0.02 ? 1 : 1 - Math.exp(-HOVER.glide * dt);
       st.dx += (cx - st.dx) * sm; st.dy += (cy - st.dy) * sm; // نور نرم دنبال ماوس می‌لغزد
-      st.bx += (cx - st.bx) * sb; st.by += (cy - st.by) * sb; // برآمدگی با کمی تأخیر دنبال ماوس می‌آید
       const a = -(s.current?.rotation.z || 0), c = Math.cos(a), sn = Math.sin(a);
       // زنده بودن: حتی وقتی ماوس ثابت است نور خیلی آرام دور نقطه‌ی ماوس می‌چرخد و برجستگی نرم نفس می‌کشد
       const lx = st.dx + 0.07 * HOVER.live * Math.sin(t * 1.3 + seed), ly = st.dy + 0.07 * HOVER.live * Math.cos(t * 1.1 + seed * 1.7);
       u.light.value.set(lx * c - ly * sn, lx * sn + ly * c);
-      u.bul.value.set(st.bx * c - st.by * sn, st.bx * sn + st.by * c, HOVER.zoom * bc, HOVER.radius * Math.sqrt(q.w / q.h));
       u.hov.value = hc * HOVER.relief * (1 - 0.08 * HOVER.live * (0.5 + 0.5 * Math.sin(t * 1.9 + seed * 2.3)));
       boost += HOVER.glow * hc;
     }
@@ -129,21 +120,18 @@ function Sprite({ tex, q, r, p, seed, live }) {
           <planeGeometry args={[1, 1]} />
           <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
             vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
-            fragmentShader={`uniform sampler2D map;uniform vec4 rect,bul;uniform vec2 texel,light;uniform float ell,uI,hov,ar;varying vec2 vUv;
+            fragmentShader={`uniform sampler2D map;uniform vec4 rect;uniform vec2 texel,light;uniform float ell,uI,hov;varying vec2 vUv;
               vec3 T(vec2 uv){vec2 q=.5*texel/rect.zw;return texture2D(map,rect.xy+clamp(uv,q,1.-q)*rect.zw).rgb;}
               float L(vec2 uv){return dot(T(uv),vec3(.3,.59,.11));}
               vec2 G(vec2 uv,vec2 s){return vec2(L(uv+vec2(s.x,0.))-L(uv-vec2(s.x,0.)),L(uv+vec2(0.,s.y))-L(uv-vec2(0.,s.y)));}
               void main(){
-                // برآمدگیِ نرمِ زیر ماوس: فقط همان نقطه کمی بزرگ‌نمایی می‌شود (مثل یک عدسیِ ملایم)؛ بیرونِ آن هیچ تغییری نمی‌کند
-                vec2 d=(vUv-.5)*2.-bul.xy,dw=d*vec2(ar,1.);
-                vec2 uv=vUv-.5*d*bul.z*exp(-dot(dw,dw)/(bul.w*bul.w));
-                vec3 c=max(T(uv)-.035,0.)/.965;
+                vec3 c=max(T(vUv)-.035,0.)/.965;
                 float e=ell>.5?1.-smoothstep(.55,1.,length((vUv-.5)*2.)):1.;
                 float h=clamp(hov,0.,1.);
                 if(hov>.003){
                   // برجسته‌نمایی: روشنایی = ارتفاع؛ سه مقیاس برای اینکه هم جزئیات و هم لبه‌ی گرد و نرم دیده شود
                   vec2 w=texel/rect.zw;
-                  vec2 gr=G(uv,2.*w)+.8*G(uv,6.*w)+.6*G(uv,14.*w);
+                  vec2 gr=G(vUv,2.*w)+.8*G(vUv,6.*w)+.6*G(vUv,14.*w);
                   vec3 n=normalize(vec3(-gr*4.5*max(hov,1.),1.));
                   // نور از جای ماوس می‌آید؛ اطراف ماوس روشن‌تر و برجسته‌تر است و دورتر نرم محو می‌شود
                   vec2 dv=light-(vUv-.5)*2.;
