@@ -8,7 +8,8 @@ import { layout, hh, SH } from "./sceneLayout"; // چیدمانِ بدون رو�
 
 // دنیای سه‌بعدیِ پیوسته: دوربین با اسکرول در آن پایین می‌رود. تمام اجسام از روی نسبتِ صفحه چیده می‌شوند، پس روی هر اندازه‌ای (موبایل هم) در دیدند.
 const PAGES_MIN = 11;
-const scroll = { v: 0 }, TIME = { value: 0 };
+const TIME = { value: 0 };
+const VH = () => document.querySelector(".fluid")?.clientHeight || innerHeight; // ثابت؛ با نوار آدرسِ گوشی عوض نمی‌شود
 const POINTER = { x: 0, y: 0, on: false }; // جای ماوس در مختصات صفحه (-۱ تا ۱)
 const sstep = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const _v = new THREE.Vector3();
@@ -175,13 +176,13 @@ function Stars({ count, aspect, pages }) {
   );
 }
 
-function Nebula({ p, w, seed }) {
+function Nebula({ p, w, seed, low }) {
   return (
     <mesh position={p}>
       <planeGeometry args={[w, w * 0.7]} />
       <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={{ time: TIME, seed: { value: seed } }}
         vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
-        fragmentShader={`uniform float time,seed;varying vec2 vUv;${NOISE}void main(){
+        fragmentShader={`uniform float time,seed;varying vec2 vUv;${low ? NOISE.replace("k<4", "k<3") : NOISE}void main(){
           float m=smoothstep(.5,.05,length((vUv-.5)*vec2(1.,1.4)));vec3 q=vec3(vUv*3.2,seed+time*.02);
           float d=smoothstep(.3,.85,fbm(q+fbm(q*1.7)*1.3))*m;
           gl_FragColor=vec4(mix(vec3(.02,.06,.25),vec3(.08,.28,.95),d)*d*.9,1.);}`} />
@@ -198,10 +199,10 @@ function World({ low, still, pages }) {
   const L = useMemo(() => layout(pages, qa), [pages, qa]);
   const at = (u, v, z) => [u * hh(z) * aspect * 0.9, -(v - 0.5) * SH, z];
   useEffect(() => {
-    const on = () => { scroll.v = scrollY / innerHeight; invalidate(); };
+    const on = () => invalidate();
     on(); addEventListener("scroll", on, { passive: true });
     const move = (e) => {
-      POINTER.x = (e.clientX / innerWidth) * 2 - 1; POINTER.y = 1 - (e.clientY / innerHeight) * 2;
+      POINTER.x = (e.clientX / innerWidth) * 2 - 1; POINTER.y = 1 - (e.clientY / VH()) * 2;
       POINTER.on = true;
     };
     const off = () => { POINTER.on = false; };
@@ -219,16 +220,18 @@ function World({ low, still, pages }) {
       ev.forEach(([el, n, fn, o]) => el.removeEventListener(n, fn, o));
     };
   }, [invalidate]);
-  useFrame(({ camera, clock }, dt) => {
+  const rate = useMemo(() => (matchMedia("(pointer: coarse)").matches ? 14 : 6), []); // لمس: بدون تأخیرِ اضافه
+  useFrame(({ camera, clock, size }, dt) => {
     if (!still) TIME.value = clock.elapsedTime;
-    sc.current = still ? scroll.v : sc.current + (scroll.v - sc.current) * (1 - Math.exp(-6 * dt));
+    const v = scrollY / size.height;
+    sc.current = still ? v : sc.current + (v - sc.current) * (1 - Math.exp(-rate * dt));
     camera.position.set(0, -sc.current * SH, 10);
   });
   return (
     <>
       <color attach="background" args={["#02040f"]} />
       <Stars count={Math.round((low ? 260 : 600) * (pages + 2))} aspect={aspect} pages={pages} />
-      {L.nebulae.map((n, i) => <Nebula key={i} p={at(n.u, n.v, n.z)} w={hh(n.z) * 3} seed={n.seed} />)}
+      {L.nebulae.map((n, i) => <Nebula low={low} key={i} p={at(n.u, n.v, n.z)} w={hh(n.z) * 3} seed={n.seed} />)}
       {L.trails.map((t, i) => (
         <Trail key={i} ph={t.ph} pts={[[-1.25, 0], [-0.35, 0.1], [0.5, -0.08], [1.3, 0.06 + t.dv]].map(([u, d]) => at(u, t.v + d, t.z))} />
       ))}
@@ -245,7 +248,7 @@ function World({ low, still, pages }) {
 export default function Space3D() {
   const [env, setEnv] = useState(null), [pages, setPages] = useState(PAGES_MIN);
   useEffect(() => {
-    const measure = () => setPages(Math.max(PAGES_MIN, Math.ceil(document.documentElement.scrollHeight / innerHeight - 0.01)));
+    const measure = () => setPages(Math.max(PAGES_MIN, Math.ceil(document.documentElement.scrollHeight / VH() - 0.01)));
     const ro = new ResizeObserver(measure);
     ro.observe(document.body); measure();
     addEventListener("resize", measure);
@@ -256,7 +259,7 @@ export default function Space3D() {
     <>
       {env && (
         <div className="space" aria-hidden="true">
-          <Canvas dpr={env.low ? 1 : [1, 1.75]} frameloop={env.still ? "demand" : "always"} gl={{ antialias: !env.low }} camera={{ position: [0, 0, 10], fov: 45, near: 0.1, far: 90 }}>
+          <Canvas resize={{ scroll: false }} dpr={env.low ? 1 : [1, 1.75]} frameloop={env.still ? "demand" : "always"} gl={{ antialias: !env.low }} camera={{ position: [0, 0, 10], fov: 45, near: 0.1, far: 90 }}>
             <World {...env} pages={pages} />
           </Canvas>
         </div>

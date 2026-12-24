@@ -13,7 +13,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 
 export function createFluidReveal(canvas, options = {}) {
-  const C = { ...DEFAULTS, ...(options.config || {}) };
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  const C = { ...DEFAULTS, ...(coarse ? DEFAULTS.touch : null), ...(options.config || {}) };
   const autoStart = options.autoStart !== false; // false = فریم‌ها را بیرون با tick() می‌دهند (برای تست)
   const overlay = hexToRgb(C.overlay);
   const glOpts = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false };
@@ -155,10 +156,11 @@ export function createFluidReveal(canvas, options = {}) {
       if (old) disposeSim(old);
     };
 
-    const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = () => coarse ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     const resize = () => {
-      canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr()));
-      canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr()));
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr())), h = Math.max(1, Math.round(canvas.clientHeight * dpr()));
+      if (sim && canvas.width === w && canvas.height === h) return; // تغییرِ اندازه‌ی بی‌مورد رد را پاک می‌کرد
+      canvas.width = w; canvas.height = h;
       const [sw, sh] = dims(C.simResolution);
       if (!sim || Math.abs(sw - sim.vel.w) / sim.vel.w > 0.1 || Math.abs(sh - sim.vel.h) / sim.vel.h > 0.1) buildSim();
       dirty = true;
@@ -185,12 +187,25 @@ export function createFluidReveal(canvas, options = {}) {
     const pMove = (e) => { if (!isTouch(e)) move(e); };
     const pUp = (e) => { if (e.pointerType === "pen") leave(); };
     const pLeave = (e) => { if (!isTouch(e)) leave(); };
-    const tMove = (e) => { const t = e.touches[0]; if (t) move(t); };
-    const tEnd = (e) => { if (!e.touches.length) leave(); };
+    // کرومِ گوشی موقع اسکرول touchmove را کم‌تعداد می‌فرستد؛ بین دو رویداد، جای انگشت را از مقدار اسکرول حساب می‌کنیم
+    let finger = null, glide = false, scrolledAt = -1e9;
+    const tMove = (e) => { const t = e.touches[0]; if (!t) return; finger = { x: t.clientX, y: t.clientY, s: scrollY }; move(t); };
+    const tStart = (e) => {
+      if (e.touches.length === 1) { // لمسِ تازه: رد قبلی همان‌جا محو شود و خطی به جای جدید کشیده نشود
+        if (amp > 0.05) { const k = canvas.width / canvas.height; stampWake(pos.x, pos.y, pos.x, pos.y, radius(k), k, 1); quietUntil = performance.now() + quietMs; }
+        amp = 0; glide = false;
+      }
+      tMove(e);
+    };
+    const tEnd = (e) => { if (!e.touches.length) { finger = null; glide = true; leave(); } };
+    const onScroll = () => {
+      scrolledAt = performance.now();
+      if (finger) move({ clientX: finger.x, clientY: finger.y - (scrollY - finger.s) });
+    };
     const root = document.documentElement, passive = { passive: true };
     events.push([window, "pointermove", pMove], [window, "pointerdown", pMove], [window, "pointerup", pUp],
       [window, "pointercancel", pLeave], [window, "blur", leave], [root, "pointerleave", pLeave], [window, "resize", resize],
-      [window, "touchstart", tMove, passive], [window, "touchmove", tMove, passive],
+      [window, "touchstart", tStart, passive], [window, "scroll", onScroll, passive], [window, "touchmove", tMove, passive],
       [window, "touchend", tEnd, passive], [window, "touchcancel", tEnd, passive]);
     events.forEach(([el, n, fn, o]) => el.addEventListener(n, fn, o));
 
@@ -335,8 +350,9 @@ export function createFluidReveal(canvas, options = {}) {
       }
 
       // ۲) حضور نرم: با آمدن ماوس آرام باز می‌شود، با رفتنش آرام بسته می‌شود
-      const prevAmp = amp, goal = active ? 1 : 0;
-      amp += (goal - amp) * (1 - Math.exp(-dt * (3 / Math.max(active ? C.appear : C.vanish, 0.05))));
+      const on = active || (glide && now - scrolledAt < 120); // تا صفحه سُر می‌خورد، بازشدگی می‌ماند
+      const prevAmp = amp, goal = on ? 1 : 0;
+      amp += (goal - amp) * (1 - Math.exp(-dt * (3 / Math.max(on ? C.appear : C.vanish, 0.05))));
       if (Math.abs(goal - amp) < 0.003) amp = goal;
 
       const moved = Math.hypot((pos.x - px) * aspect, pos.y - py); // به واحد ارتفاع صفحه
