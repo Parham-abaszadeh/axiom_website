@@ -85,6 +85,13 @@ export function layout(pages, aspect = 1.78) {
   };
   const put = (item, b) => { L.sprites.push(item); boxes.push(b); };
 
+  // صفحه‌ی اول: شش جسم درست روی مسیرِ حرکت خودکار، تا هر دورِ بازشدگی چیزی را نمایان کند
+  ["crystal", "gasgiant", "poly", "portal", "ringst", "core"].forEach((key, i) => {
+    const q = ALL.find((x) => x.k === key), a = (i * Math.PI) / 3;
+    const item = { q, u: (-0.33 * Math.cos(a)) / 0.425, v: 0.5 - 0.3 * Math.sin(a), z: 0, m: (aspect < 1 ? 0.2 : 0.24) / q.f };
+    put(item, box(item, aspect));
+  });
+
   // ۱) اجسام بزرگ و متوسط روی سه ستون (راست، چپ، وسط) می‌چرخند؛ دو جسمِ پشت‌سرهم هیچ‌وقت در یک ستون نیستند.
   //    اگر در ستونِ خودش جا نبود: ستونِ دیگر، عمقِ دیگر، یا کمی پایین‌تر
   let bi = 0, mi = 0, n = 0, bhV = -9;

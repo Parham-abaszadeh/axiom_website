@@ -170,11 +170,17 @@ void main(){
 export const display = head + `
 uniform sampler2D field;
 uniform vec3 overlay;
-uniform float edgeLow, edgeHigh;
+uniform float edgeLow, edgeHigh, aspect;
 // خروجی شفاف: هر جا ماوس باشد، صحنه‌ی سه‌بعدیِ زیرِ بوم دیده می‌شود
 void main(){
   float a = 1. - smoothstep(edgeLow, edgeHigh, texture2D(field, vUv).x);
   float n = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
-  a = clamp(a + n, 0., 1.);
-  gl_FragColor = vec4(overlay * a, a);
+  // نور و سایه روی لبه (نور از بالا-چپ): سطح برجسته به نظر می‌رسد و طرح از دلش بیرون می‌آید
+  vec2 e = vec2(.008 / aspect, .008);
+  float s = texture2D(field, vUv + vec2(e.x, 0.)).x - texture2D(field, vUv - vec2(e.x, 0.)).x
+          - texture2D(field, vUv + vec2(0., e.y)).x + texture2D(field, vUv - vec2(0., e.y)).x;
+  s = clamp(s * 6., -1., 1.) * a;
+  vec3 col = overlay + vec3(.10, .13, .26) * max(s, 0.);
+  a = clamp(a + max(-s, 0.) * .4 + n, 0., 1.);
+  gl_FragColor = vec4(col * a, a);
 }`;

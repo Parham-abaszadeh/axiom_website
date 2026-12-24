@@ -174,10 +174,10 @@ export function createFluidReveal(canvas, options = {}) {
     let auto = false, lastInput = -1e9, autoT = 0, since = 0, from = null, scale = 1; // amp: ۰ تا ۱، حضور نرم ماوس (برای باز و بسته شدن آرام)
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // مسیرِ خودکار: ترکیب چند موجِ آرام؛ منحنی نرمی که زود تکرار نمی‌شود
-    const path = (t) => ({
-      x: 0.5 + 0.30 * Math.sin(t * 0.42) + 0.08 * Math.sin(t * 1.07 + 2),
-      y: 0.5 + 0.26 * Math.sin(t * 0.61 + 1.3) + 0.07 * Math.sin(t * 0.29),
-    });
+    const path = (t) => {
+      const a = t * 0.75, w = 0.025 * Math.sin(t * 1.7); // حلقه‌ی ساعت‌گرد دور صفحه (هر دور حدود ۸ ثانیه)
+      return { x: 0.5 - (0.33 + w) * Math.cos(a), y: 0.5 + (0.3 + w) * Math.sin(a) };
+    };
     // دایره‌ی فعلی همان‌جا می‌ماند و آرام محو می‌شود
     const drop = () => {
       if (amp > 0.05) { const k = canvas.width / canvas.height; stampWake(pos.x, pos.y, pos.x, pos.y, radius(k) * scale, k, 1); quietUntil = performance.now() + quietMs; }

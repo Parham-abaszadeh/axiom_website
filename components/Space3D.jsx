@@ -73,7 +73,7 @@ const HOVER = {
   relief: 1,     // شدتِ برجسته‌نمایی با نور (۰ = خاموش، بیشتر از ۱ = برجسته‌تر)
   glow: 0.08,    // چقدر جسم روشن‌تر شود
   live: 1,       // شدتِ زنده بودنِ آرام (نفسِ برجستگی و لغزشِ نور؛ ۰ = ثابت)
-  inSpeed: 1.8,  // سرعتِ آمدنِ برجستگی (کمتر = آهسته‌تر)
+  base: 0.6, inSpeed: 3,  // سرعتِ آمدنِ برجستگی (کمتر = آهسته‌تر)
   outSpeed: 1.5, // سرعتِ رفتنِ برجستگی
   glide: 6,      // نرمیِ دنبال کردنِ ماوس توسط نور
 };
@@ -105,7 +105,7 @@ function Sprite({ tex, q, r, p, seed, live }) {
       // زنده بودن: حتی وقتی ماوس ثابت است نور خیلی آرام دور نقطه‌ی ماوس می‌چرخد و برجستگی نرم نفس می‌کشد
       const lx = st.dx + 0.07 * HOVER.live * Math.sin(t * 1.3 + seed), ly = st.dy + 0.07 * HOVER.live * Math.cos(t * 1.1 + seed * 1.7);
       u.light.value.set(lx * c - ly * sn, lx * sn + ly * c);
-      u.hov.value = hc * HOVER.relief * (1 - 0.08 * HOVER.live * (0.5 + 0.5 * Math.sin(t * 1.9 + seed * 2.3)));
+      u.hov.value = Math.max(HOVER.base, hc * HOVER.relief * (1 - 0.08 * HOVER.live * (0.5 + 0.5 * Math.sin(t * 1.9 + seed * 2.3))));
       boost += HOVER.glow * hc;
     }
     u.uI.value = (1 + (q.pulse || 0) * Math.sin(t * 1.2 + seed * 3)) * boost;
