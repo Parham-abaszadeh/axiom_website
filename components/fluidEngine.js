@@ -170,8 +170,22 @@ export function createFluidReveal(canvas, options = {}) {
     // ───────── ماوس / لمس ─────────
     // target = جای واقعی ماوس، pos = جای دایره‌ی نرم که با فنر دنبالش می‌آید
     const target = { x: 0.5, y: 0.5 }, pos = { x: 0.5, y: 0.5 }, sp = { x: 0, y: 0 };
-    let active = false, amp = 0; // amp: ۰ تا ۱، حضور نرم ماوس (برای باز و بسته شدن آرام)
+    let active = false, amp = 0;
+    let auto = false, lastInput = -1e9, autoT = 0, since = 0, from = null, scale = 1; // amp: ۰ تا ۱، حضور نرم ماوس (برای باز و بسته شدن آرام)
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // مسیرِ خودکار: ترکیب چند موجِ آرام؛ منحنی نرمی که زود تکرار نمی‌شود
+    const path = (t) => ({
+      x: 0.5 + 0.30 * Math.sin(t * 0.42) + 0.08 * Math.sin(t * 1.07 + 2),
+      y: 0.5 + 0.26 * Math.sin(t * 0.61 + 1.3) + 0.07 * Math.sin(t * 0.29),
+    });
+    // دایره‌ی فعلی همان‌جا می‌ماند و آرام محو می‌شود
+    const drop = () => {
+      if (amp > 0.05) { const k = canvas.width / canvas.height; stampWake(pos.x, pos.y, pos.x, pos.y, radius(k) * scale, k, 1); quietUntil = performance.now() + quietMs; }
+      amp = 0;
+    };
     const move = (e) => {
+      lastInput = performance.now();
+      if (auto) { auto = false; active = false; drop(); scale = 1; } // کنترل برمی‌گردد به کاربر
       target.x = e.clientX / canvas.clientWidth;
       target.y = 1 - e.clientY / canvas.clientHeight;
       if (!active) {
@@ -192,12 +206,11 @@ export function createFluidReveal(canvas, options = {}) {
     const tMove = (e) => { const t = e.touches[0]; if (!t) return; finger = { x: t.clientX, y: t.clientY, s: scrollY }; move(t); };
     const tStart = (e) => {
       if (e.touches.length === 1) { // لمسِ تازه: رد قبلی همان‌جا محو شود و خطی به جای جدید کشیده نشود
-        if (amp > 0.05) { const k = canvas.width / canvas.height; stampWake(pos.x, pos.y, pos.x, pos.y, radius(k), k, 1); quietUntil = performance.now() + quietMs; }
-        amp = 0; glide = false;
+        drop(); auto = false; active = false; scale = 1; glide = false;
       }
       tMove(e);
     };
-    const tEnd = (e) => { if (!e.touches.length) { finger = null; glide = true; leave(); } };
+    const tEnd = (e) => { if (!e.touches.length) { finger = null; glide = true; lastInput = performance.now(); leave(); } };
     const onScroll = () => {
       scrolledAt = performance.now();
       if (finger) move({ clientX: finger.x, clientY: finger.y - (scrollY - finger.s) });
@@ -215,7 +228,7 @@ export function createFluidReveal(canvas, options = {}) {
     const LN = Math.log(1 / 0.12);                    // «رنگ» از ۱ تا زیر ۰.۱۲ برسد، تقریباً دیده نمی‌شود (مستقل از softness)
     const kTime = LN / Math.max(C.fade, 0.05);        // نرخ محو شدن با زمان (۱/ثانیه)
     const kDist = LN / Math.max(C.trail, 0.2);        // نرخ محو شدن با مسافت (۱/شعاع)
-    const quietMs = (Math.max(C.fade, 0.1) + 1.2) * 1000; // بعد از آخرین حرکت، فیزیک این‌قدر ادامه دارد و بعد می‌خوابد
+    const quietMs = (Math.max(C.fade, C.autoFade, 0.1) + 1.2) * 1000; // بعد از آخرین حرکت، فیزیک این‌قدر ادامه دارد و بعد می‌خوابد
 
     // شعاع بازشدگی به واحد ارتفاع صفحه
     const radius = (aspect) => (canvas.clientWidth < 768 ? C.brushMobile : C.brush) * Math.min(1, aspect);
@@ -337,7 +350,19 @@ export function createFluidReveal(canvas, options = {}) {
       if (dt <= 0) return;
 
       const aspect = canvas.width / canvas.height;
-      const R = radius(aspect);
+      if (C.auto && !still && !finger && now - lastInput > C.autoDelay * 1000) {
+        if (!auto) {
+          auto = true; since = 0;
+          if (amp < 0.05) { Object.assign(pos, path(autoT)); sp.x = sp.y = 0; }
+          from = { x: pos.x, y: pos.y };
+        }
+        since += dt; autoT += dt * C.autoSpeed;
+        const p = path(autoT), s = Math.min(1, since / 3), k = s * s * (3 - 2 * s); // نرم از جای فعلی وارد مسیر می‌شود
+        target.x = from.x + (p.x - from.x) * k;
+        target.y = from.y + (p.y - from.y) * k;
+      }
+      scale += ((auto ? C.autoBrush : 1) - scale) * (1 - Math.exp(-dt * 1.5));
+      const R = radius(aspect) * scale;
 
       // ۱) دایره‌ی نرم با فنرِ میرای بحرانی ماوس را دنبال می‌کند (بدون پرش و بدون ضربه)
       const px = pos.x, py = pos.y;
@@ -350,13 +375,14 @@ export function createFluidReveal(canvas, options = {}) {
       }
 
       // ۲) حضور نرم: با آمدن ماوس آرام باز می‌شود، با رفتنش آرام بسته می‌شود
-      const on = active || (glide && now - scrolledAt < 120); // تا صفحه سُر می‌خورد، بازشدگی می‌ماند
+      const on = auto || active || (glide && now - scrolledAt < 120); // تا صفحه سُر می‌خورد، بازشدگی می‌ماند
       const prevAmp = amp, goal = on ? 1 : 0;
-      amp += (goal - amp) * (1 - Math.exp(-dt * (3 / Math.max(on ? C.appear : C.vanish, 0.05))));
+      amp += (goal - amp) * (1 - Math.exp(-dt * (3 / Math.max(auto ? 1.2 : on ? C.appear : C.vanish, 0.05))));
       if (Math.abs(goal - amp) < 0.003) amp = goal;
 
       const moved = Math.hypot((pos.x - px) * aspect, pos.y - py); // به واحد ارتفاع صفحه
       const moving = moved > 1e-5 && amp > 0.001;
+      if (auto) window.dispatchEvent(new CustomEvent("axiom:auto", { detail: { x: pos.x * 2 - 1, y: pos.y * 2 - 1 } }));
 
       if (moving) {
         quietUntil = now + quietMs;
@@ -366,7 +392,7 @@ export function createFluidReveal(canvas, options = {}) {
       // ۳) فیزیک آب. دنباله با زمان و با مسافتِ طی‌شده محو می‌شود:
       //    حرکت تند → دنباله سریع‌تر می‌میرد و هیچ‌وقت بلندتر از «trail» نمی‌شود
       const physics = now < quietUntil;
-      const dyeDecay = Math.exp(-(kTime * dt + kDist * (moved / R)));
+      const dyeDecay = Math.exp(-(auto ? (LN / C.autoFade) * dt + (LN / C.autoTrail) * (moved / R) : kTime * dt + kDist * (moved / R)));
       if (physics) step(dt, dyeDecay);
 
       // ۴) مسیر این فریم را روی دنباله ثبت کن (بعد از محو شدن، تا تازه‌ترین بخش کامل بماند)
