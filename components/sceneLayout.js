@@ -38,9 +38,9 @@ export function worldX(q, u, z, m, aspect) {
 // مستطیلِ جسم روی صفحه‌ی نمایش (به واحد ارتفاع صفحه). حرکت‌های زنده (لغزش، شناوری، چرخش) هم در اندازه حساب می‌شوند
 function box(s, aspect) {
   const { q, u, v, z, m } = s, { r, wx } = size(q, z, m, aspect), d = 2 * hh(z);
-  const sway = (q.sway || 0) * r, drift = 0.1;
+  const sway = (q.layoutSway ?? q.sway ?? 0) * r, drift = 0.1; // layoutSway/layoutSpin: جسمِ جایگزین جای جسمِ قبلی را در چیدمان نگه می‌دارد
   let hx = wx + sway, hy = r + drift;
-  if (q.spin) hx = hy = Math.max(wx, r) + drift; // جسمِ چرخان در هر زاویه‌ای باید جا داشته باشد
+  if (q.layoutSpin ?? q.spin) hx = hy = Math.max(wx, r) + drift; // جسمِ چرخان در هر زاویه‌ای باید جا داشته باشد
   return { cx: worldX(q, u, z, m, aspect) / d, hx: hx / d, hy: hy / d, a: SH / d, v };
 }
 
