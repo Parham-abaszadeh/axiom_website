@@ -1,13 +1,13 @@
 // این فایل را tools/replace_object.py می‌نویسد؛ دستی ویرایش نکنید
 export default {
  "atlas": {
-  "src": "/objects3.jpg?v=79796e9b",
+  "src": "/objects3.jpg?v=fafe5d1c",
   "w": 1932,
-  "h": 1104
+  "h": 1160
  },
  "sprites": {
   "arm": {
-   "x": 2,
+   "x": 646,
    "y": 648,
    "w": 640,
    "h": 452,
@@ -37,7 +37,7 @@ export default {
    "layoutSpin": 0
   },
   "comet": {
-   "x": 646,
+   "x": 1290,
    "y": 648,
    "w": 640,
    "h": 412,
@@ -83,13 +83,13 @@ export default {
    "sand": 1
   },
   "rocks": {
-   "x": 1290,
+   "x": 2,
    "y": 648,
    "w": 640,
-   "h": 404,
-   "f": 0.34781,
-   "pulse": 0.0,
-   "sway": 0.0,
+   "h": 510,
+   "f": 0.43907,
+   "pulse": 0.07,
+   "sway": 0.25,
    "spin": 0.0,
    "layoutF": 0.26,
    "layoutW": 640,
