@@ -115,7 +115,7 @@ vec3 T(vec2 uv){
 }`;
 
 function Sprite({ tex, q, r, p, seed, live, mask }) {
-  const g = useDrift(p, 0.08), s = useRef(), spin = useRef(0);
+  const g = useDrift(p, 0.08), s = useRef(), spin = useRef(0), mat = useRef();
   const st = useRef({ h: 0, dx: 0, dy: 0 }).current;
   const u = useMemo(() => ({
     map: { value: tex }, rect: { value: new THREE.Vector4(q.x / q.aw, 1 - (q.y + q.h) / q.ah, q.w / q.aw, q.h / q.ah) },
@@ -148,7 +148,7 @@ function Sprite({ tex, q, r, p, seed, live, mask }) {
     u.uI.value = (1 + (q.pulse || 0) * Math.sin(t * 1.2 + seed * 3)) * boost;
     if (q.hard) return;
     spin.current += dt * (q.spin || 0);
-    if (q.sand) { if (live) runSand(u, s.current, t); }
+    if (q.sand) { if (live && mat.current) runSand(mat.current.uniforms, s.current, t); } // R3F یونیفرم‌ها را کپی می‌کند؛ باید روی خودِ متریال نوشت
     else s.current.rotation.z = q.spin ? spin.current : Math.sin(t * 0.12 + seed) * 0.05;
     if (q.sway) o.position.x = p[0] + Math.sin(t * 0.07 + seed) * q.sway * r;
   });
@@ -157,7 +157,7 @@ function Sprite({ tex, q, r, p, seed, live, mask }) {
       <group ref={s}>
         <mesh scale={[r * 2 * (q.w / q.h), r * 2, 1]}>
           <planeGeometry args={[1, 1]} />
-          <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
+          <shaderMaterial ref={mat} uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
             vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
             fragmentShader={`uniform sampler2D map;uniform vec4 rect;uniform vec2 texel,light;uniform float ell,uI,hov;varying vec2 vUv;
               vec3 T0(vec2 uv){vec2 q=.5*texel/rect.zw;return texture2D(map,rect.xy+clamp(uv,q,1.-q)*rect.zw).rgb;}
