@@ -143,5 +143,9 @@ export function layout(pages, aspect = 1.78) {
     const tv = k + o2(0.25, 0.75), tr = { ph: r2(), z: o2(-5, 1), v: tv, dv: o2(-0.25, 0.25) };
     if (Math.abs(tv - bhV) > 0.9) L.trails.push(tr);
   }
+  // کره‌ی حلقه‌دار (core) حذف شده و چشم مکانیکی جای آن نشسته است
+  const core = L.sprites.find((a) => a.q.k === "core");
+  if (core) L.eye = { ...core, f: core.q.f * core.m * 0.8 };
+  L.sprites = L.sprites.filter((a) => a.q.k !== "core");
   return L;
 }

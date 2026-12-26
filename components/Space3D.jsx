@@ -284,7 +284,7 @@ function World({ low, still, pages }) {
         const x = q.hard === "l" ? -hw * 1.03 + wx : q.hard === "r" ? hw * 1.03 - wx : a.u * hw * 0.85;
         return <Sprite key={i} mask={mask} tex={texs[q.at]} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} live={!still} />;
       })}
-      <MechEye pointer={POINTER} live={!still} p={[L.eye.u * hh(-2) * aspect * 0.85, -(L.eye.v - 0.5) * SH, -2]} r={EYE.size * hh(-2) * k} />
+      <MechEye pointer={POINTER} live={!still} p={[L.eye.u * hh(L.eye.z) * aspect * 0.85, -(L.eye.v - 0.5) * SH, L.eye.z]} r={(L.eye.f ?? EYE.size) * hh(L.eye.z) * k} />
     </>
   );
 }
