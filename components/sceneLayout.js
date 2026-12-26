@@ -1,6 +1,7 @@
 // چیدمانِ اجسام در دنیای سه‌بعدی (بدون هیچ وابستگی به React/Three، پس جداگانه قابل تست است)
 import { ATLAS, SPRITES } from "./spriteAtlas";
 import { ATLASES2, SPRITES2 } from "./spriteAtlas2";
+import { EYE } from "./config";
 
 // همه‌ی اجسام: اطلس ۰ = بریده‌های عکس‌های اول، بقیه = ۲۰ جسمِ جدید
 export const ALL = [
@@ -89,6 +90,14 @@ export function layout(pages, aspect = 1.78) {
   };
   const put = (item, b) => { L.sprites.push(item); boxes.push(b); };
 
+  // جای چشم مکانیکی: نزدیک‌ترین جای خالی به وسط صفحه‌ی اول؛ بعد از اولین جسم انتخاب می‌شود تا جای آن عوض نشود
+  const placeEye = () => {
+    for (let v = 0.5; v < pages; v += 0.05) for (const u of [0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3, -0.45, -0.6]) {
+      const item = { q: { k: "eye", w: 1.15, h: 1, f: EYE.size }, u, v, z: -2, m: 1 }, b = fits(item, 0.03);
+      if (b) { boxes.push(b); L.eye = item; return; }
+    }
+  };
+
   // ۱) اجسام بزرگ و متوسط روی سه ستون (راست، چپ، وسط) می‌چرخند؛ دو جسمِ پشت‌سرهم هیچ‌وقت در یک ستون نیستند.
   //    اگر در ستونِ خودش جا نبود: ستونِ دیگر، عمقِ دیگر، یا کمی پایین‌تر
   let bi = 0, mi = 0, n = 0, bhV = -9;
@@ -111,6 +120,7 @@ export function layout(pages, aspect = 1.78) {
         if (b) { put(item, b); done = true; if (q.k === "blackhole") bhV = v; }
       }
     }
+    if (n === 0) placeEye();
   }
 
   // ۲) اجسام ریز: فقط در جاهای خالی؛ دورِ سیاهچاله هیچ جسمی نیست

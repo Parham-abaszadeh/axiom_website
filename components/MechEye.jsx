@@ -1,170 +1,108 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import { hh } from "./sceneLayout";
 import { EYE } from "./config";
 
-// چشم مکانیکی: حلقه‌های چرخان، کره‌ی چشمی که نگاه می‌کند، دیافراگم و پلک فلزی. تنظیمات در EYE داخل config.js
-const PI = Math.PI, OPEN = 0.72;
-const MOUSE = { x: 0, y: 0, at: -1e9 };
+// چشم مکانیکی: یکی از اجسامِ صحنه، زیر لایه‌ی تیره. کلِ شکل با شیدر کشیده می‌شود. تنظیمات در EYE داخل config.js
 // ترتیب نگاه: [جهت (۱- چپ، ۰ روبه‌رو، ۱ راست)، مکث به ثانیه]
 const LOOK = [[0, 2.2], [-1, 1.7], [0, 1.1], [1, 1.7]];
+const { damp, clamp, smoothstep } = THREE.MathUtils;
+const _v = new THREE.Vector3();
 
-const Metal = ({ color = "#2b3447", rough = 0.3, ...p }) => <meshStandardMaterial color={color} metalness={0.95} roughness={rough} {...p} />;
-const Gold = () => <Metal color="#d9a447" rough={0.22} />;
-const Steel = () => <Metal color="#97a4bd" rough={0.24} />;
-const Glow = () => <meshBasicMaterial color="#3aa6ff" toneMapped={false} />;
-const Torus = ({ r, t, arc = PI * 2, children, ...p }) => <mesh {...p}><torusGeometry args={[r, t, 12, 128, arc]} />{children}</mesh>;
-
-const IRIS_V = `varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
-const IRIS_F = `uniform float t,ap,rot;varying vec2 p;
-float band(float x,float c,float w){return 1.-smoothstep(w*.5,w,abs(x-c));}
+const VERT = `varying vec2 p;void main(){p=(uv-.5)*3.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const FRAG = `uniform float t,ap,rot,hov;uniform vec2 gaze,light;varying vec2 p;
+#define IR .58
+float ln(float d,float w,float e){return 1.-smoothstep(w-e,w+e,abs(d));}
 void main(){
-  float r=length(p),a=atan(p.y,p.x),seg=6.2831853/9.;
-  float d=r*cos(mod(a-rot,seg)-seg*.5);
-  vec3 blue=vec3(.18,.62,1.),col=vec3(.008,.014,.03);
-  float fib=.5+.5*sin(a*70.+sin(r*40.)*2.)*sin(a*23.-t*1.5);
-  col+=blue*smoothstep(.235,.26,r)*(1.-smoothstep(.40,.46,r))*(.2+.9*fib*fib)*(1.2-(r-.26)*2.5);
-  col+=blue*(1.8*band(r,.245,.008)+1.2*band(r,.455,.01));
-  col+=vec3(1.,.76,.36)*band(r,.425,.012)*step(.5,fract((a/6.2831853+t*.06)*24.));
-  if(r<.235){
-    col=mix(vec3(.05,.07,.11),vec3(.17,.22,.33),smoothstep(ap,.235,r));
-    for(int i=0;i<9;i++){
-      float q=float(i)*seg+rot+seg*.5;vec2 n=vec2(cos(q),sin(q));
-      if(dot(p,vec2(-n.y,n.x))>0.) col+=vec3(.22,.38,.6)*band(dot(p,n),ap,.005);
-    }
-    if(d<ap) col=blue*(exp(-r*r*900.)*2.5+exp(-r*r*120.)*.25);
-    col+=blue*1.5*band(d,ap,.007);
-  }
-  gl_FragColor=vec4(col,1.);
+  float r=length(p),e=fwidth(p.x)*1.2;
+  vec3 blue=vec3(.16,.55,1.),gold=vec3(1.,.75,.4);
+  vec3 n=vec3(p,sqrt(max(1.-r*r,0.)));
+  // محور نگاه
+  vec3 f=vec3(sin(gaze.x)*cos(gaze.y),sin(gaze.y),cos(gaze.x)*cos(gaze.y));
+  vec3 a=normalize(cross(vec3(0.,1.,0.),f)),b=cross(f,a);
+  vec3 o=vec3(dot(n,a),dot(n,b),dot(n,f));
+  // بدنه‌ی صیقلی؛ وقتی ماوس روی چشم است نور از سمت ماوس می‌آید
+  vec3 Ld=normalize(mix(vec3(-.55,.6,.6),vec3(clamp(light,-1.4,1.4),.55),hov));
+  float dif=max(dot(n,Ld),0.),spc=pow(max(dot(n,normalize(Ld+vec3(0.,0.,1.))),0.),60.);
+  vec3 rf=reflect(vec3(0.,0.,-1.),n);
+  float soft=(1.-smoothstep(0.,.15,abs(rf.y-.6)))*(1.-smoothstep(.2,.8,abs(rf.x+.2)));
+  vec3 col=vec3(.03,.04,.07)+vec3(.12,.16,.26)*dif+blue*pow(1.-n.z,3.)*.8
+    +vec3(.75,.84,1.)*(spc*.7+soft*.18)+gold*pow(max(dot(n,vec3(.7,-.65,.3)),0.),5.)*.22;
+  float th=acos(clamp(o.z,-1.,1.)),ph=atan(o.y,o.x);
+  float seam=max(ln(th-1.12,.008,e),ln(sin(1.5*(ph-1.5708))*.667*sin(th),.006,e)*step(1.12,th));
+  col*=1.-.8*seam;
+  col+=blue*ln(th-1.14,.003,e)*.45+gold*ln(th-.7,.007,e)*(.35+.6*dif+spc);
+  // عنبیه‌ی گودرفته با دیافراگم
+  vec3 v=vec3(a.z,b.z,f.z);
+  vec2 q=(o.xy-v.xy*(o.z-cos(IR)+.06)/v.z)/sin(IR);
+  float m=1.-smoothstep(IR-.006,IR+.01,th);
+  float k=length(q),g=atan(q.y,q.x),seg=.7853982;
+  float d=k*cos(mod(g+rot,seg)-seg*.5);
+  vec3 c=mix(blue,vec3(.01,.03,.12),smoothstep(ap,.86,k));
+  c*=.8+.2*sin(g*84.+sin(k*22.)*2.)*sin(g*31.-t*.6);
+  c*=1.-.55*smoothstep(.43,.5,abs(fract((g+rot)/6.2831853*8.+k*1.3)-.5));
+  c+=blue*(ln(k-.7,.006,e)*.9+ln(d-ap-.025,.012,e)*1.7);
+  c=mix(c,vec3(.003,.005,.014),1.-smoothstep(ap-e,ap+e,d));
+  c+=vec3(.55,.8,1.)*(exp(-k*k*700.)*1.8+exp(-k*k*90.)*.2);
+  c=mix(c,vec3(.004,.006,.012),smoothstep(.86-e,.86+e,k));
+  c+=gold*ln(k-.95,.028,e*1.5)*(.35+.65*dif+spc*2.);
+  col=mix(col,c,m);
+  vec2 h1=p-vec2(-.19,.21),h2=p-vec2(.17,-.18);
+  col+=vec3(.85,.92,1.)*(exp(-dot(h1,h1)*260.)*.85+exp(-dot(h2,h2)*500.)*.3);
+  float s=1.-smoothstep(1.-e,1.+e,r),halo=exp(-max(r-1.,0.)*11.)*.2;
+  col=mix(blue,col,s);
+  float alpha=mix(halo,1.,s);
+  // حلقه‌ی مداریِ باریک: پشتش پنهان، جلویش از پایین رد می‌شود
+  vec3 N=vec3(.2,.82,.54);
+  vec3 w=vec3(p,-(N.x*p.x+N.y*p.y)/N.z);
+  float rd=length(w)-1.34,re=fwidth(rd);
+  float ring=(1.-smoothstep(.004,.004+re,abs(rd)))*max(step(1.,r),step(n.z,w.z));
+  float glint=.45+.75*pow(fract(atan(w.z,w.x)/6.2831853+t*.07),12.);
+  col=mix(col,gold*glint,ring);
+  gl_FragColor=vec4(col,max(alpha,ring));
 }`;
 
-function Model({ still }) {
-  const rig = useRef(), ball = useRef(), up = useRef(), down = useRef(), ticks = useRef(), arcs = useRef(), beam = useRef(), iris = useRef();
-  const s = useRef({ t: 0, i: 0, until: 2.2, x: 0, y: 0, vx: 0, vy: 0, blink: -9, next: 3 }).current;
-  const uniforms = useMemo(() => ({ t: { value: 0 }, ap: { value: 0.135 }, rot: { value: 0 } }), []);
+export default function MechEye({ p, r, live, pointer }) {
+  const group = useRef(), mat = useRef();
+  const s = useRef({ t: 0, i: 0, until: 2.2, x: 0, vx: 0, y: 0, ap: 0.34, h: 0, lx: 0, ly: 0, blink: 4 }).current;
+  const uniforms = useMemo(() => ({
+    t: { value: 0 }, ap: { value: 0.34 }, rot: { value: 0 }, hov: { value: 0 },
+    gaze: { value: new THREE.Vector2() }, light: { value: new THREE.Vector2() },
+  }), []);
 
-  useFrame((_, delta) => {
-    if (still) return;
-    const dt = Math.min(delta, 1 / 30), t = (s.t += dt); // زمانِ خودمان؛ با توقفِ رندر صفر نمی‌شود
+  useFrame(({ camera, size }, delta) => {
+    if (!live) return;
+    const dt = Math.min(delta, 1 / 30), t = (s.t += dt), u = mat.current.uniforms; // باید روی خودِ متریال نوشت
+    group.current.position.y = p[1] + Math.sin(t * 0.4) * 0.08; // شناوریِ آرام مثل بقیه
+    // جای ماوس نسبت به چشم (۱ = لبه‌ی کره)
+    _v.copy(group.current.position).project(camera);
+    const hy = r / hh(p[2]), hx = hy / (size.width / size.height);
+    const rx = (pointer.x - _v.x) / hx, ry = (pointer.y - _v.y) / hy;
+    s.h = damp(s.h, pointer.on ? 1 - smoothstep(Math.hypot(rx, ry), 0.8, 1.4) : 0, 2.2, dt);
+    s.lx = damp(s.lx, clamp(rx, -1.5, 1.5), 6, dt); s.ly = damp(s.ly, clamp(ry, -1.5, 1.5), 6, dt);
     if (t > s.until) { s.i = (s.i + 1) % LOOK.length; s.until = t + LOOK[s.i][1]; }
-    const mouse = EYE.followMouse && performance.now() - MOUSE.at < 2000;
-    const tx = (mouse ? MOUSE.x : LOOK[s.i][0]) * EYE.turn, ty = mouse ? MOUSE.y * 0.28 : 0;
-    // فنر میراشونده: حرکت سریعِ سروو با ترمز ظریف
-    s.vx += ((tx - s.x) * 70 - s.vx * 13) * dt; s.x += s.vx * dt;
-    s.vy += ((ty - s.y) * 70 - s.vy * 13) * dt; s.y += s.vy * dt;
-    ball.current.rotation.set(s.y, s.x, 0);
-    rig.current.rotation.set(s.y * 0.15, s.x * 0.18, 0);
-    if (t > s.next) { s.blink = t; s.next = t + 3.5 + Math.random() * 4; }
-    const b = (t - s.blink) / 0.32, open = OPEN * (1 - (b > 0 && b < 1 ? Math.sin(PI * b) : 0));
-    up.current.rotation.x = -open; down.current.rotation.x = open;
-    ticks.current.rotation.z += dt * 0.08;
-    arcs.current.rotation.z -= dt * 0.14;
-    beam.current.rotation.z += dt * 0.6;
-    const u = iris.current.uniforms; // باید روی خودِ متریال نوشت
-    u.t.value = t;
-    u.rot.value += dt * (0.15 + Math.abs(s.vx) * 1.2);
-    u.ap.value += ((Math.abs(tx) < 0.1 ? 0.135 : 0.085) + 0.008 * Math.sin(t * 2.2) - u.ap.value) * (1 - Math.exp(-6 * dt));
+    const follow = EYE.followMouse && pointer.on;
+    const tx = (follow ? clamp(rx * 0.4, -1, 1) : LOOK[s.i][0]) * EYE.turn, ty = follow ? clamp(ry * 0.4, -1, 1) * 0.3 : 0;
+    s.vx += ((tx - s.x) * 60 - s.vx * 12) * dt; s.x += s.vx * dt; // حرکت سروویی با ترمز نرم
+    s.y = damp(s.y, ty, 6, dt);
+    // پلک‌زدنِ مکانیکی: دیافراگم لحظه‌ای بسته می‌شود
+    const b = (t - s.blink) / 0.35;
+    if (b > 1) s.blink = t + 3.5 + Math.random() * 4;
+    s.ap = damp(s.ap, Math.abs(tx) > 0.05 ? 0.26 : 0.34, 6, dt);
+    u.ap.value = s.ap * (1 - 0.92 * (b > 0 && b < 1 ? Math.sin(Math.PI * b) : 0));
+    u.t.value = t; u.rot.value += dt * (0.12 + Math.abs(s.vx) * 0.8); u.hov.value = smoothstep(s.h, 0, 1);
+    u.gaze.value.set(s.x, s.y); u.light.value.set(s.lx, s.ly);
   });
 
   return (
-    <group ref={rig}>
-      <Torus r={1.2} t={0.085}><Metal /></Torus>
-      <Torus r={1.31} t={0.014}><Gold /></Torus>
-      <group ref={ticks}>
-        {Array.from({ length: 60 }, (_, i) => {
-          const a = (i / 60) * PI * 2;
-          return (
-            <mesh key={i} position={[1.42 * Math.cos(a), 1.42 * Math.sin(a), 0]} rotation={[0, 0, a]}>
-              <boxGeometry args={[i % 5 ? 0.05 : 0.11, 0.012, 0.03]} /><Steel />
-            </mesh>
-          );
-        })}
-      </group>
-      <group ref={arcs}>
-        {[0, 1, 2].map((i) => (
-          <group key={i} rotation={[0, 0, (i * PI * 2) / 3]}>
-            <Torus r={1.6} t={0.045} arc={1.5}><Metal /></Torus>
-            <Torus r={1.68} t={0.008} arc={1.5}><Gold /></Torus>
-            <mesh position={[1.6, 0, 0.05]}><sphereGeometry args={[0.06, 20, 20]} /><Gold /></mesh>
-          </group>
-        ))}
-      </group>
-      <group ref={beam}><Torus r={1.51} t={0.007} arc={1.8}><Glow /></Torus></group>
-
-      {/* کره‌ی چشم */}
-      <group ref={ball}>
-        <mesh rotation={[PI / 2, 0, 0]}>
-          <sphereGeometry args={[1, 96, 64, 0, PI * 2, 0.55, PI - 0.55]} />
-          <Metal color="#55627c" rough={0.28} />
-        </mesh>
-        {[[0.56, 0.035, Gold], [0.86, 0.01, Steel], [1.04, 0.007, Glow], [1.28, 0.018, Metal]].map(([a, t, M]) => (
-          <Torus key={a} r={Math.sin(a) * 1.002} t={t} position={[0, 0, Math.cos(a) * 1.002]}><M /></Torus>
-        ))}
-        {[0, 1, 2, 3, 4, 5].map((k) => (
-          <group key={k} rotation={[0, 0, (k * PI) / 3 + PI / 6]}>
-            <Torus r={1.002} t={0.008} arc={1.15} rotation={[PI / 2, 0, PI / 2 + 0.55]}><Metal color="#080b12" /></Torus>
-          </group>
-        ))}
-        <mesh position={[0, 0, 0.8]}><circleGeometry args={[0.54, 96]} /><meshBasicMaterial color="#02040a" /></mesh>
-        <mesh position={[0, 0, 0.83]}>
-          <circleGeometry args={[0.47, 128]} />
-          <shaderMaterial ref={iris} uniforms={uniforms} vertexShader={IRIS_V} fragmentShader={IRIS_F} />
-        </mesh>
-        <Torus r={0.475} t={0.018} position={[0, 0, 0.845]}><Steel /></Torus>
-        {/* عدسیِ شیشه‌ای: فقط بازتاب نور */}
-        <mesh position={[0, 0, 0.362]} rotation={[PI / 2, 0, 0]}>
-          <sphereGeometry args={[0.72, 64, 24, 0, PI * 2, 0, 0.807]} />
-          <meshStandardMaterial color="#7f9ccc" metalness={1} roughness={0.04} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
-        </mesh>
-      </group>
-
-      {/* پلک‌ها */}
-      {[1, -1].map((d) => (
-        <group key={d} ref={d > 0 ? up : down} rotation={[-d * OPEN, 0, 0]}>
-          <mesh rotation={[d > 0 ? 0 : PI, 0, 0]}>
-            <sphereGeometry args={[1.1, 96, 32, 0, PI * 2, 0, PI / 2]} />
-            <Metal side={THREE.DoubleSide} />
-          </mesh>
-          <Torus r={1.1} t={0.024} arc={PI} rotation={[PI / 2, 0, 0]}><Gold /></Torus>
-          <Torus r={1.067} t={0.008} arc={PI} rotation={[PI / 2, 0, 0]} position={[0, d * 0.275, 0]}><Steel /></Torus>
-        </group>
-      ))}
+    <group ref={group} position={p}>
+      {/* renderOrder: بعد از ستاره‌ها کشیده شود تا از پشتش دیده نشوند */}
+      <mesh scale={[r * 3, r * 3, 1]} renderOrder={1}>
+        <planeGeometry args={[1, 1]} />
+        <shaderMaterial ref={mat} uniforms={uniforms} vertexShader={VERT} fragmentShader={FRAG} transparent depthWrite={false} />
+      </mesh>
     </group>
-  );
-}
-
-export default function MechEye() {
-  const box = useRef();
-  const [st, setSt] = useState({ mounted: false, seen: true, still: false });
-  useEffect(() => {
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setSt((v) => ({ ...v, mounted: true, still }));
-    const io = new IntersectionObserver(([e]) => setSt((v) => ({ ...v, seen: e.isIntersecting })));
-    io.observe(box.current);
-    const move = (e) => { MOUSE.x = (e.clientX / innerWidth) * 2 - 1; MOUSE.y = (e.clientY / innerHeight) * 2 - 1; MOUSE.at = performance.now(); };
-    addEventListener("pointermove", move, { passive: true });
-    return () => { io.disconnect(); removeEventListener("pointermove", move); };
-  }, []);
-
-  return (
-    <div ref={box} className={`eye${EYE.fixed ? " fixed" : ""}`} style={{ width: EYE.size }} aria-hidden="true">
-      {st.mounted && (
-        <Canvas dpr={[1, 1.75]} resize={{ scroll: false }} frameloop={st.still ? "demand" : st.seen ? "always" : "never"}
-          camera={{ position: [0, 0, 7.6], fov: 30 }} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-          <ambientLight intensity={0.25} />
-          <directionalLight position={[-3, 3, 4]} intensity={2.2} color="#ffd9a0" />
-          <directionalLight position={[4, -1, 3]} intensity={2} color="#4f8dff" />
-          <Environment resolution={256} frames={1}>
-            <Lightformer intensity={3} position={[0, 4, 3]} scale={[6, 2, 1]} color="#cfe0ff" target={[0, 0, 0]} />
-            <Lightformer intensity={2.5} position={[-5, -1, 2]} scale={[2, 5, 1]} color="#ffb257" target={[0, 0, 0]} />
-            <Lightformer intensity={3} position={[5, 1, 1]} scale={[2, 5, 1]} color="#2f6bff" target={[0, 0, 0]} />
-            <Lightformer form="ring" intensity={4} position={[1.5, 1.8, 5]} scale={0.8} color="#ffffff" target={[0, 0, 0]} />
-          </Environment>
-          <Model still={st.still} />
-        </Canvas>
-      )}
-    </div>
   );
 }

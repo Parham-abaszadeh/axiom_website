@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
+import MechEye from "./MechEye";
+import { EYE } from "./config";
 import { ATLAS } from "./spriteAtlas";
 import { ATLASES2 } from "./spriteAtlas2";
 import { layout, hh, SH } from "./sceneLayout"; // چیدمانِ بدون روی‌هم‌افتادن در sceneLayout.js
@@ -282,6 +284,7 @@ function World({ low, still, pages }) {
         const x = q.hard === "l" ? -hw * 1.03 + wx : q.hard === "r" ? hw * 1.03 - wx : a.u * hw * 0.85;
         return <Sprite key={i} mask={mask} tex={texs[q.at]} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} live={!still} />;
       })}
+      <MechEye pointer={POINTER} live={!still} p={[L.eye.u * hh(-2) * aspect * 0.85, -(L.eye.v - 0.5) * SH, -2]} r={EYE.size * hh(-2) * k} />
     </>
   );
 }
