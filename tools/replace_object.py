@@ -180,7 +180,7 @@ def build():
         atlas.paste(im, pos[k])
         m = meta[k]
         out[k] = dict(x=pos[k][0], y=pos[k][1], w=im.width, h=im.height, f=m["f"], pulse=m["pulse"], sway=m["sway"], spin=m["spin"],
-                      layoutF=m["layoutF"], layoutW=m["layoutW"], layoutH=m["layoutH"], layoutSway=m["layoutSway"], layoutSpin=m["layoutSpin"])
+                      layoutF=m["layoutF"], layoutW=m["layoutW"], layoutH=m["layoutH"], layoutSway=m["layoutSway"], layoutSpin=m["layoutSpin"], **({"sand": 1} if m.get("sand") else {}))
     atlas.save(ATLAS_OUT, quality=95, subsampling=0, optimize=True)
     ver = hashlib.md5(open(ATLAS_OUT, "rb").read()).hexdigest()[:8]
     data = dict(atlas=dict(src=f"/objects3.jpg?v={ver}", w=W, h=H), sprites=out)

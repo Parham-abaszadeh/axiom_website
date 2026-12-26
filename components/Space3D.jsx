@@ -78,13 +78,50 @@ const HOVER = {
   glide: 6,      // نرمیِ دنبال کردنِ ماوس توسط نور
 };
 
-function Sprite({ tex, q, r, p, seed, live }) {
+// ───── ساعت شنی: شن می‌ریزد، کمی مکث، ۱۸۰ درجه می‌چرخد و دوباره ─────
+const SAND_TIME = { flow: 14, pause: 0.8, flip: 1.8 }; // ثانیه
+function runSand(u, o, t) {
+  const { flow, pause, flip } = SAND_TIME, len = flow + pause + flip, n = Math.floor(t / len), x = t - n * len;
+  const done = Math.min(1, x / flow), k = sstep(0, 1, (x - flow - pause) / flip), top = n % 2 ? done : 1 - done;
+  u.fill.value.set(top, 1 - top); u.flip.value = k; u.tm.value = t % 100;
+  u.ang.value = o.rotation.z = ((n % 2) + k) * Math.PI;
+}
+const SAND = `uniform sampler2D mask;uniform float sand,ang,flip,tm;uniform vec2 fill;
+float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec3 T(vec2 uv){
+  vec3 g=T0(uv);
+  if(sand<.5) return g;
+  vec3 m=texture2D(mask,uv).rgb;                 // r: حباب بالای عکس، g: حباب پایین، b: فاصله از دیواره
+  vec2 px=vec2(uv.x*640.,(1.-uv.y)*642.);
+  vec2 d=vec2(px.x-321.,308.-px.y);              // نسبت به گلوگاه
+  float ca=cos(ang),sa=sin(ang);
+  vec2 w=vec2(d.x*ca-d.y*sa,d.x*sa+d.y*ca);      // مختصات واقعی (جاذبه رو به پایین)
+  bool isA=m.r>m.g;
+  float inside=max(m.r,m.g), f=isA?fill.x:fill.y, D=isA?163.:192., cd=isA?90.:-96.;
+  bool top=cd*ca>0.;
+  float pile=min(1.,4.*f)*42.*max(0.,1.-abs(w.x)/80.);
+  float floorH=-D+62.*pow(f,.8)+pile;
+  float h=top?150.*pow(f,.55)-min(1.,8.*f*(1.-f))*14.*exp(-w.x*w.x/300.):floorH;
+  if(flip>0.) h=mix(-D+62.+pile*(1.-flip),cd*ca+mix(-20.,54.,flip),smoothstep(0.,.3,flip));
+  float depth=h-w.y;
+  float s=smoothstep(-1.,1.,depth)*inside*step(.001,f);
+  vec3 col=mix(vec3(.36,.21,.05),vec3(.86,.62,.24),smoothstep(0.,.8,m.b));
+  col=mix(col,vec3(.98,.78,.38),1.-smoothstep(3.,10.,depth)); // سطحِ رویِ شن
+  col*=.78+.44*hs(floor(px/2.));
+  vec3 c=mix(g,col+max(g-.12,0.)*.6,s*.95);
+  float run=step(.001,fill.x)*step(.001,fill.y)*step(flip,0.);
+  float line=run*(1.-smoothstep(1.2,2.8,abs(w.x)))*step(w.y,3.)*step(h-2.,w.y)*step(.3,inside)*(top?0.:1.);
+  return mix(c,vec3(.95,.72,.3)*(.5+hs(floor(vec2(w.x,w.y+tm*240.)/2.5))),line*.95);
+}`;
+
+function Sprite({ tex, q, r, p, seed, live, mask }) {
   const g = useDrift(p, 0.08), s = useRef(), spin = useRef(0);
   const st = useRef({ h: 0, dx: 0, dy: 0 }).current;
   const u = useMemo(() => ({
     map: { value: tex }, rect: { value: new THREE.Vector4(q.x / q.aw, 1 - (q.y + q.h) / q.ah, q.w / q.aw, q.h / q.ah) },
     ell: { value: q.hard || q.noEll ? 0 : 1 }, uI: { value: 1 },
     texel: { value: new THREE.Vector2(1 / q.aw, 1 / q.ah) }, hov: { value: 0 }, light: { value: new THREE.Vector2() },
+    mask: { value: mask }, sand: { value: q.sand ? 1 : 0 }, fill: { value: new THREE.Vector2(0.55, 0.45) }, ang: { value: 0 }, flip: { value: 0 }, tm: { value: 0 },
   }), [tex, q]);
   useFrame(({ clock, camera, size }, dtRaw) => {
     const t = clock.elapsedTime, o = g.current, dt = Math.min(dtRaw, 1 / 30);
@@ -111,7 +148,8 @@ function Sprite({ tex, q, r, p, seed, live }) {
     u.uI.value = (1 + (q.pulse || 0) * Math.sin(t * 1.2 + seed * 3)) * boost;
     if (q.hard) return;
     spin.current += dt * (q.spin || 0);
-    s.current.rotation.z = q.spin ? spin.current : Math.sin(t * 0.12 + seed) * 0.05;
+    if (q.sand) { if (live) runSand(u, s.current, t); }
+    else s.current.rotation.z = q.spin ? spin.current : Math.sin(t * 0.12 + seed) * 0.05;
     if (q.sway) o.position.x = p[0] + Math.sin(t * 0.07 + seed) * q.sway * r;
   });
   return (
@@ -122,7 +160,8 @@ function Sprite({ tex, q, r, p, seed, live }) {
           <shaderMaterial uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending}
             vertexShader={`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
             fragmentShader={`uniform sampler2D map;uniform vec4 rect;uniform vec2 texel,light;uniform float ell,uI,hov;varying vec2 vUv;
-              vec3 T(vec2 uv){vec2 q=.5*texel/rect.zw;return texture2D(map,rect.xy+clamp(uv,q,1.-q)*rect.zw).rgb;}
+              vec3 T0(vec2 uv){vec2 q=.5*texel/rect.zw;return texture2D(map,rect.xy+clamp(uv,q,1.-q)*rect.zw).rgb;}
+              ${SAND}
               float L(vec2 uv){return dot(T(uv),vec3(.3,.59,.11));}
               vec2 G(vec2 uv,vec2 s){return vec2(L(uv+vec2(s.x,0.))-L(uv-vec2(s.x,0.)),L(uv+vec2(0.,s.y))-L(uv-vec2(0.,s.y)));}
               void main(){
@@ -194,6 +233,7 @@ function World({ low, still, pages }) {
   const aspect = useThree((s) => s.size.width / s.size.height), invalidate = useThree((s) => s.invalidate);
   const k = THREE.MathUtils.clamp(aspect / 1.2, 0.55, 1), sc = useRef(0);
   const texs = useLoader(THREE.TextureLoader, [ATLAS.src, ...ATLASES2.map((a) => a.src)]);
+  const mask = useLoader(THREE.TextureLoader, "/hourglass-mask.png");
   useMemo(() => texs.forEach((t) => { t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; }), [texs]);
   const qa = Math.max(0.3, Math.round(aspect * 10) / 10); // چیدمان به شکل صفحه بستگی دارد؛ برای جلوگیری از جابه‌جایی‌های ریز، گرد می‌شود
   const L = useMemo(() => layout(pages, qa), [pages, qa]);
@@ -240,7 +280,7 @@ function World({ low, still, pages }) {
         const q = a.q, r = (q.f ?? q.h / 941) * a.m * hh(a.z) * k, hw = hh(a.z) * aspect, wx = r * (q.w / q.h);
         // جسمی که به لبه‌ی صفحه می‌چسبد، لبه‌ی سخت‌ش همیشه بیرون از دید می‌ماند
         const x = q.hard === "l" ? -hw * 1.03 + wx : q.hard === "r" ? hw * 1.03 - wx : a.u * hw * 0.85;
-        return <Sprite key={i} tex={texs[q.at]} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} live={!still} />;
+        return <Sprite key={i} mask={mask} tex={texs[q.at]} q={q} r={r} p={[x, -(a.v - 0.5) * SH, a.z]} seed={i} live={!still} />;
       })}
     </>
   );

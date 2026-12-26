@@ -1,14 +1,14 @@
 // این فایل را tools/replace_object.py می‌نویسد؛ دستی ویرایش نکنید
 export default {
  "atlas": {
-  "src": "/objects3.jpg?v=0334f01c",
-  "w": 1484,
-  "h": 1060
+  "src": "/objects3.jpg?v=79796e9b",
+  "w": 1932,
+  "h": 1104
  },
  "sprites": {
   "arm": {
-   "x": 840,
-   "y": 2,
+   "x": 2,
+   "y": 648,
    "w": 640,
    "h": 452,
    "f": 0.3684,
@@ -22,7 +22,7 @@ export default {
    "layoutSpin": 0
   },
   "beacon": {
-   "x": 2,
+   "x": 646,
    "y": 2,
    "w": 312,
    "h": 640,
@@ -37,8 +37,8 @@ export default {
    "layoutSpin": 0
   },
   "comet": {
-   "x": 2,
-   "y": 646,
+   "x": 646,
+   "y": 648,
    "w": 640,
    "h": 412,
    "f": 0.26,
@@ -52,7 +52,7 @@ export default {
    "layoutSpin": 0
   },
   "crystal": {
-   "x": 318,
+   "x": 962,
    "y": 2,
    "w": 518,
    "h": 640,
@@ -66,9 +66,25 @@ export default {
    "layoutSway": 0,
    "layoutSpin": 0
   },
+  "pulsar": {
+   "x": 2,
+   "y": 2,
+   "w": 640,
+   "h": 642,
+   "f": 0.52537,
+   "pulse": 0.04,
+   "sway": 0.0,
+   "spin": 0.0,
+   "layoutF": 0.5,
+   "layoutW": 640,
+   "layoutH": 611,
+   "layoutSway": 0,
+   "layoutSpin": 0.02,
+   "sand": 1
+  },
   "rocks": {
-   "x": 646,
-   "y": 646,
+   "x": 1290,
+   "y": 648,
    "w": 640,
    "h": 404,
    "f": 0.34781,
