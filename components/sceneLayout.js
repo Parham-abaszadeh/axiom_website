@@ -35,12 +35,16 @@ export function worldX(q, u, z, m, aspect) {
   return q.hard === "l" ? -hw * 1.03 + wx : q.hard === "r" ? hw * 1.03 - wx : u * hw * 0.85;
 }
 
-// مستطیلِ جسم روی صفحه‌ی نمایش (به واحد ارتفاع صفحه). حرکت‌های زنده (لغزش، شناوری، چرخش) هم در اندازه حساب می‌شوند
-function box(s, aspect) {
-  const { q, u, v, z, m } = s, { r, wx } = size(q, z, m, aspect), d = 2 * hh(z);
-  const sway = (q.layoutSway ?? q.sway ?? 0) * r, drift = 0.1; // layoutSway/layoutSpin: جسمِ جایگزین جای جسمِ قبلی را در چیدمان نگه می‌دارد
+// جسمِ جایگزین (tools/replace_object.py) ممکن است کادرِ بزرگ‌تری از جسمِ قبلی داشته باشد؛ چیدمان با «جایگاهِ قبلی» حساب می‌شود
+// تا جای بقیه‌ی اجسام عوض نشود (real=true: با اندازه‌ی واقعی، فقط برای تست)
+const slotQ = (q) => q.layoutF == null ? q : { ...q, f: q.layoutF, w: q.layoutW, h: q.layoutH, sway: q.layoutSway, spin: q.layoutSpin };
+
+// مستطیلِ جسم روی صفحه‌ی نمایش (به واحد ارتفاع صفحه‌ی نمایش). حرکت‌های زنده (لغزش، شناوری، چرخش) هم در اندازه حساب می‌شوند
+function box(s, aspect, real = false) {
+  const { u, v, z, m } = s, q = real ? s.q : slotQ(s.q), { r, wx } = size(q, z, m, aspect), d = 2 * hh(z);
+  const sway = (q.sway || 0) * r, drift = 0.1;
   let hx = wx + sway, hy = r + drift;
-  if (q.layoutSpin ?? q.spin) hx = hy = Math.max(wx, r) + drift; // جسمِ چرخان در هر زاویه‌ای باید جا داشته باشد
+  if (q.spin) hx = hy = Math.max(wx, r) + drift; // جسمِ چرخان در هر زاویه‌ای باید جا داشته باشد
   return { cx: worldX(q, u, z, m, aspect) / d, hx: hx / d, hy: hy / d, a: SH / d, v };
 }
 
@@ -60,8 +64,8 @@ function clash(A, B, gap, vMax) {
 }
 
 // لیستِ جفت‌هایی که روی هم می‌افتند (برای تست)
-export function overlaps(sprites, aspect, pages, gap = 0) {
-  const boxes = sprites.map((s) => box(s, aspect)), out = [];
+export function overlaps(sprites, aspect, pages, gap = 0, real = false) {
+  const boxes = sprites.map((s) => box(s, aspect, real)), out = [];
   for (let i = 0; i < boxes.length; i++)
     for (let j = i + 1; j < boxes.length; j++)
       if (clash(boxes[i], boxes[j], gap, pages - 1)) out.push([sprites[i].q.k, sprites[j].q.k, +sprites[i].v.toFixed(2), +sprites[j].v.toFixed(2)]);
