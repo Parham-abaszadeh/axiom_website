@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import MechEye from "./MechEye";
-import { EYE } from "./config";
+import { EYE, HERO } from "./config";
+import { HERO_STATE } from "./heroState";
 import { ATLAS } from "./spriteAtlas";
 import { ATLASES2 } from "./spriteAtlas2";
 import { layout, hh, SH } from "./sceneLayout"; // چیدمانِ بدون روی‌هم‌افتادن در sceneLayout.js
@@ -12,9 +13,6 @@ import { layout, hh, SH } from "./sceneLayout"; // چیدمانِ بدون رو�
 const PAGES_MIN = 11;
 const TIME = { value: 0 };
 const VH = () => document.querySelector(".fluid")?.clientHeight || innerHeight; // ثابت؛ با نوار آدرسِ گوشی عوض نمی‌شود
-// طولِ «باندِ» هیرو (Hero.jsx): در این مسافتِ اسکرول فقط هیرو باز می‌شود و دوربینِ صحنه هنوز نمی‌رود
-const RUN = () => document.querySelector(".hero-runway")?.offsetHeight || 0;
-const HERO_ZOOM = 1.4; // دوربین موقعِ باز شدنِ هیرو از این‌قدر دورتر شروع می‌کند و نزدیک می‌شود (حسِ «وارد شدن» به صحنه)
 const POINTER = { x: 0, y: 0, on: false }; // جای ماوس در مختصات صفحه (-۱ تا ۱)
 const sstep = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const _v = new THREE.Vector3();
@@ -267,20 +265,13 @@ function World({ low, still, pages }) {
     };
   }, [invalidate]);
   const rate = useMemo(() => (matchMedia("(pointer: coarse)").matches ? 14 : 6), []); // لمس: بدون تأخیرِ اضافه
-  const run = useRef(0), hp = useRef(0);
-  useEffect(() => {
-    const f = () => { run.current = RUN(); invalidate(); };
-    f(); addEventListener("resize", f);
-    return () => removeEventListener("resize", f);
-  }, [invalidate]);
   useFrame(({ camera, clock, size }, dt) => {
     if (!still) TIME.value = clock.elapsedTime;
-    const R = run.current, v = Math.max(0, scrollY - R) / size.height;
+    const v = Math.max(0, scrollY / size.height - HERO.pages); // اولین صفحه‌ی اسکرول مالِ هیرو است؛ پس‌زمینه بعد از آن شروع می‌شود
     sc.current = still ? v : sc.current + (v - sc.current) * (1 - Math.exp(-rate * dt));
-    const h = R > 0 ? THREE.MathUtils.clamp(scrollY / R, 0, 1) : 1; // پیشرفتِ هیرو
-    hp.current = still ? h : hp.current + (h - hp.current) * (1 - Math.exp(-rate * dt));
-    const e = hp.current * hp.current * (3 - 2 * hp.current);
-    camera.position.set(0, -sc.current * SH, 10 + (1 - e) * HERO_ZOOM);
+    // وقتی هیرو کنار می‌رود دوربین از دور به جای اصلی‌اش می‌آید (حس فرورفتن در پس‌زمینه)
+    const e = still ? 1 : 1 - (1 - HERO_STATE.p) ** 3;
+    camera.position.set(0, -sc.current * SH, 10 + HERO.dolly * (1 - e));
   });
   return (
     <>
@@ -304,7 +295,7 @@ function World({ low, still, pages }) {
 export default function Space3D() {
   const [env, setEnv] = useState(null), [pages, setPages] = useState(PAGES_MIN);
   useEffect(() => {
-    const measure = () => setPages(Math.max(PAGES_MIN, Math.ceil((document.documentElement.scrollHeight - RUN()) / VH() - 0.01)));
+    const measure = () => setPages(Math.max(PAGES_MIN, Math.ceil(document.documentElement.scrollHeight / VH() - 0.01) - HERO.pages));
     const ro = new ResizeObserver(measure);
     ro.observe(document.body); measure();
     addEventListener("resize", measure);
@@ -321,7 +312,7 @@ export default function Space3D() {
         </div>
       )}
       {/* ارتفاعِ اسکرول؛ وقتی محتوای سایت بلندتر شد، صحنه خودش بلندتر می‌شود */}
-      <div className="track" style={{ height: `${PAGES_MIN * 100}vh` }} />
+      <div className="track" style={{ height: `${(PAGES_MIN + HERO.pages) * 100}vh` }} />
     </>
   );
 }

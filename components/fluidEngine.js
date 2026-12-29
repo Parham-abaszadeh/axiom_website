@@ -6,7 +6,8 @@
 //    → اندازه‌ی بازشدگی با سرعت ماوس یا ایستادن آن هیچ تغییری نمی‌کند.
 //  • پشت ماوس یک «دنباله» روی شبکه‌ی سیال می‌ماند که همان نیم‌رخ را دارد، با جریان آب نرم و دودی می‌شود
 //    و هم با زمان هم با مسافتِ طی‌شده محو می‌شود → با حرکت تند دنباله‌ی بلند نمی‌ماند.
-import { CONFIG as DEFAULTS } from "./config.js";
+import { CONFIG as DEFAULTS, HERO } from "./config.js";
+import { HERO_STATE } from "./heroState.js";
 import * as S from "./shaders.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -338,11 +339,18 @@ export function createFluidReveal(canvas, options = {}) {
       gl.uniform1f(u.aspect, aspect);
       gl.uniform1f(u.edgeLow, edgeLow);
       gl.uniform1f(u.edgeHigh, edgeHigh);
+      // موجِ گذر از هیرو: حلقه‌ای که از وسط صفحه پخش می‌شود و لایه‌ی تیره را پشتش نازک می‌کند
+      const hp = HERO_STATE.p, maxD = Math.hypot(aspect / 2, 0.5), W = HERO.waveWidth;
+      const tw = clamp((hp - 0.04) / 0.9, 0, 1), eased = tw * tw * (3 - 2 * tw);
+      gl.uniform1f(u.waveR, -W * 0.8 + eased * (maxD + W * 2.2));
+      gl.uniform1f(u.waveW, W);
+      gl.uniform1f(u.waveS, hp > 0.001 && hp < 0.999 ? HERO.wave * Math.sin(Math.PI * clamp((hp - 0.04) / 0.92, 0, 1)) ** 0.8 : 0);
+      gl.uniform1f(u.wtime, now / 1000);
       blit(null);
     };
 
     // ───────── هر فریم ─────────
-    let last = null, quietUntil = 0;
+    let last = null, quietUntil = 0, lastHero = 0;
     const frame = (now) => {
       if (last === null) { last = now; return; }
       const dt = Math.min((now - last) / 1000, 0.033);
@@ -350,6 +358,7 @@ export function createFluidReveal(canvas, options = {}) {
       if (dt <= 0) return;
 
       const aspect = canvas.width / canvas.height;
+      if (HERO_STATE.p !== lastHero) { lastHero = HERO_STATE.p; dirty = true; } // هیرو در حال محو شدن است؛ حتی بدون ماوس باید دوباره رسم شود
       if (C.auto && !still && !finger && now - lastInput > C.autoDelay * 1000) {
         if (!auto) {
           auto = true; since = 0;

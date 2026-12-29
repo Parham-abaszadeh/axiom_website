@@ -5,10 +5,10 @@ import Space3D from "@/components/Space3D";
 export default function Home() {
   return (
     <main>
-      <Hero />
       <Space3D />
       <FluidReveal />
-      {/* محتوای بعدیِ سایت اینجا اضافه می‌شود */}
+      <Hero />
+      {/* محتوای سایت اینجا اضافه می‌شود (بعد از هیرو؛ اسکرول از صفحه‌ی دوم شروع می‌شود) */}
     </main>
   );
 }
