@@ -21,10 +21,10 @@ const TAIL_MAX = 20;
 const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 const mkStars = (n, x0, y0, x1, y1, seed, cls) => {
   const r = rng(seed);
-  return Array.from({ length: n }, (_, i) => ({ k: cls + i, x: x0 + r() * (x1 - x0), y: y0 + r() * (y1 - y0), s: 1.4 + r() * 2.2, d: 2.2 + r() * 4.5, o: r() * 6, c: r() > 0.86 ? "g" : "" }));
+  return Array.from({ length: n }, (_, i) => ({ k: cls + i, x: x0 + r() * (x1 - x0), y: y0 + r() * (y1 - y0), s: 1.1 + r() * 1.3, d: 4 + r() * 6, o: r() * 6, c: r() > 0.86 ? "g" : "" }));
 };
-const STARS = [...mkStars(56, 0, 0, 1500, 700, 11, "d"), ...mkStars(60, 650, -790, 1500, 120, 23, "m")];
-const DUST = Array.from({ length: 16 }, (_, i) => { const r = rng(300 + i); return { k: i, x: 300 + r() * 1100, y: 250 + r() * 500, s: 2 + r() * 3, d: 14 + r() * 16, o: -r() * 20 }; });
+const STARS = [...mkStars(16, 0, 0, 1500, 700, 11, "d"), ...mkStars(26, 650, -790, 1500, 120, 23, "m")];
+const DUST = Array.from({ length: 6 }, (_, i) => { const r = rng(300 + i); return { k: i, x: 300 + r() * 1100, y: 250 + r() * 500, s: 2 + r() * 3, d: 14 + r() * 16, o: -r() * 20 }; });
 
 // ───── گلوبِ سیمیِ چرخان (canvas) ─────
 function Globe() {
@@ -52,18 +52,18 @@ function Globe() {
       raf = requestAnimationFrame(draw);
       const dt = Math.min((now - last) / 1000, 0.05); last = now;
       if (HERO_STATE.p > 0.99 || document.hidden) return;
-      if (!reduce) rot += dt * 0.2;
-      const rt = rot + HERO_STATE.mx * 0.5, tilt = 0.38 + HERO_STATE.my * 0.12;
+      if (!reduce) rot += dt * 0.07;
+      const rt = rot + HERO_STATE.mx * 0.12, tilt = 0.38 + HERO_STATE.my * 0.04;
       g.clearRect(0, 0, S, S);
       // درخششِ بیرونی و بدنه
       let gr = g.createRadialGradient(C, C, R * 0.7, C, C, R * 1.45);
-      gr.addColorStop(0, "rgba(70,150,255,.40)"); gr.addColorStop(1, "rgba(70,150,255,0)");
+      gr.addColorStop(0, "rgba(70,150,255,.20)"); gr.addColorStop(1, "rgba(70,150,255,0)");
       g.fillStyle = gr; g.fillRect(0, 0, S, S);
       gr = g.createRadialGradient(C - R * 0.35, C - R * 0.4, R * 0.1, C, C, R);
-      gr.addColorStop(0, "rgba(120,200,255,.62)"); gr.addColorStop(0.55, "rgba(40,110,235,.42)"); gr.addColorStop(1, "rgba(10,40,150,.55)");
+      gr.addColorStop(0, "rgba(120,200,255,.34)"); gr.addColorStop(0.55, "rgba(40,110,235,.2)"); gr.addColorStop(1, "rgba(10,40,150,.34)");
       g.fillStyle = gr; g.beginPath(); g.arc(C, C, R, 0, 7); g.fill();
       // مدار و مدارهای عرضی
-      g.lineWidth = 1.2;
+      g.lineWidth = 1;
       for (let la = -60; la <= 60; la += 30) {
         const lat = (la * Math.PI) / 180;
         for (let pass = 0; pass < 2; pass++) {
@@ -72,7 +72,7 @@ function Globe() {
             const p = P(lat, (lo * Math.PI) / 180, rt, tilt);
             if ((p[2] > 0) === (pass === 0)) { const X = C + R * p[0], Y = C - R * p[1]; pen ? g.lineTo(X, Y) : g.moveTo(X, Y); pen = true; } else pen = false;
           }
-          g.strokeStyle = pass === 0 ? "rgba(170,225,255,.62)" : "rgba(110,170,255,.16)"; g.stroke();
+          g.strokeStyle = pass === 0 ? "rgba(170,225,255,.4)" : "rgba(110,170,255,.1)"; g.stroke();
         }
       }
       for (let lo = 0; lo < 360; lo += 30) {
@@ -83,14 +83,14 @@ function Globe() {
             const p = P((la * Math.PI) / 180, lon, rt, tilt);
             if ((p[2] > 0) === (pass === 0)) { const X = C + R * p[0], Y = C - R * p[1]; pen ? g.lineTo(X, Y) : g.moveTo(X, Y); pen = true; } else pen = false;
           }
-          g.strokeStyle = pass === 0 ? "rgba(170,225,255,.5)" : "rgba(110,170,255,.12)"; g.stroke();
+          g.strokeStyle = pass === 0 ? "rgba(170,225,255,.32)" : "rgba(110,170,255,.08)"; g.stroke();
         }
       }
       // خشکی‌ها (نقطه‌نقطه)
       for (let i = 0; i < land.length; i++) {
         const [la, lo, q] = land[i], p = P(la, lo, rt, tilt);
         if (p[2] < -0.05) continue;
-        const a = (0.25 + 0.6 * Math.max(p[2], 0)) * (0.6 + 0.4 * q);
+        const a = (0.2 + 0.5 * Math.max(p[2], 0)) * (0.6 + 0.4 * q);
         g.fillStyle = `rgba(190,235,255,${a.toFixed(3)})`;
         g.fillRect(C + R * p[0] - 0.9, C - R * p[1] - 0.9, 1.8, 1.8);
       }
@@ -107,7 +107,7 @@ function Globe() {
           const x = (a[0] * s1 + b[0] * s2) * lift, y = (a[1] * s1 + b[1] * s2) * lift, z = (a[2] * s1 + b[2] * s2) * lift;
           if (z > -0.1) { const X = C + R * x, Y = C - R * y; pen ? g.lineTo(X, Y) : g.moveTo(X, Y); pen = true; if (Math.abs(t - ph) < 0.02) head = [X, Y]; } else pen = false;
         }
-        g.strokeStyle = "rgba(255,214,110,.5)"; g.lineWidth = 1.4; g.stroke();
+        g.strokeStyle = "rgba(255,214,110,.38)"; g.lineWidth = 1.1; g.stroke();
         if (head) { g.fillStyle = "rgba(255,235,170,.95)"; g.beginPath(); g.arc(head[0], head[1], 2.6, 0, 7); g.fill(); }
       }
       for (const cty of cities) {
@@ -116,9 +116,9 @@ function Globe() {
         g.fillStyle = `rgba(255,214,110,${(0.55 + 0.4 * pulse).toFixed(2)})`; g.beginPath(); g.arc(C + R * p[0], C - R * p[1], 2.4 + pulse, 0, 7); g.fill();
       }
       // لبه‌ی روشن (رِیم) و بازتاب
-      g.lineWidth = 2.4; g.strokeStyle = "rgba(170,225,255,.85)"; g.beginPath(); g.arc(C, C, R, 0, 7); g.stroke();
+      g.lineWidth = 1.8; g.strokeStyle = "rgba(170,225,255,.6)"; g.beginPath(); g.arc(C, C, R, 0, 7); g.stroke();
       gr = g.createLinearGradient(C - R, C - R, C + R, C + R);
-      gr.addColorStop(0, "rgba(255,255,255,.28)"); gr.addColorStop(0.4, "rgba(255,255,255,0)");
+      gr.addColorStop(0, "rgba(255,255,255,.16)"); gr.addColorStop(0.4, "rgba(255,255,255,0)");
       g.fillStyle = gr; g.beginPath(); g.arc(C, C, R - 1, 0, 7); g.fill();
     };
     raf = requestAnimationFrame(draw);
@@ -127,50 +127,90 @@ function Globe() {
   return <canvas ref={ref} className="globe" width="340" height="340" aria-hidden="true" />;
 }
 
-// ───── محتوای پنل‌ها (SVG در دستگاهِ مختصاتِ خودِ پنل) ─────
+// ───── محتوای پنل‌ها (SVG در دستگاهِ مختصاتِ خودِ پنل) — خطوطِ نازک، سلسله‌مراتبِ روشنایی، جزئیاتِ ریز مثل رابطِ هولوگرامیِ فیلم‌ها ─────
+const Dot = ({ x = 44, y = 40 }) => <circle cx={x} cy={y} r="4.5" className="fl" />;
+const Label = ({ x, y, children, anchor = "start", size = 17, o = 0.55, w = 500 }) => (
+  <text x={x} y={y} textAnchor={anchor} fontSize={size} fontWeight={w} opacity={o} className="tx">{children}</text>
+);
+
 function Tower() {
-  const bars = [34, 22, 46, 28, 60, 40, 74, 52];
+  const bars = [14, 24, 36, 50, 66];
   return (
     <svg viewBox="0 0 440 410" className="ic">
-      <circle cx="46" cy="46" r="6" className="fl" /><path d="M64 46h54" className="dim" />
+      <Dot x={40} y={42} /><path d="M56 42h52" className="dim" />
+      <Label x={400} y={48} anchor="end">5G · SIGNAL</Label>
       {[0, 1, 2].map((i) => { const r = 40 + i * 30; return (
-        <g key={i} className="sig" style={{ "--d": `${i * 0.3}s` }}>
-          <path d={`M${220 - r * 0.8} ${118 - r * 0.6}A${r} ${r} 0 0 0 ${220 - r * 0.8} ${118 + r * 0.6}`} />
-          <path d={`M${220 + r * 0.8} ${118 - r * 0.6}A${r} ${r} 0 0 1 ${220 + r * 0.8} ${118 + r * 0.6}`} />
+        <g key={i} className="sig" style={{ "--d": `${i * 0.55}s` }}>
+          <path d={`M${220 - r * 0.8} ${126 - r * 0.6}A${r} ${r} 0 0 0 ${220 - r * 0.8} ${126 + r * 0.6}`} />
+          <path d={`M${220 + r * 0.8} ${126 - r * 0.6}A${r} ${r} 0 0 1 ${220 + r * 0.8} ${126 + r * 0.6}`} />
         </g>); })}
-      <circle cx="220" cy="118" r="9" className="fl" />
-      <path d="M220 130 156 302M220 130 284 302M186 224H254M172 262H268M186 224 268 262M254 224 172 262M202 176H238M202 176 254 224M238 176 186 224M214 130h12" />
-      <path d="M118 302H322" />
-      {bars.map((h, i) => <rect key={i} x={62 + i * 44} y={372 - h} width="22" height={h} rx="3" className="bar fl" style={{ "--d": `${i * 0.23}s` }} />)}
-      <path d="M50 374H392" className="dim" />
+      <circle cx="220" cy="126" r="7" className="fl" />
+      <g className="thin">
+        <path d="M220 138 160 304M220 138 280 304M188 226H252M174 262H266M188 226 266 262M252 226 174 262M204 182H236M204 182 252 226M236 182 188 226M214 138h12" />
+      </g>
+      <path d="M116 304H324" /><path d="M96 316H344" className="dim" />
+      <g className="ticks dim"><path d="M60 352v10M84 352v6M108 352v10M132 352v6" /></g>
+      {bars.map((h, i) => <rect key={i} x={262 + i * 26} y={366 - h} width="14" height={h} rx="2" className="bar fl" style={{ "--d": `${i * 0.9}s` }} />)}
+      <Label x={60} y={382} size={30} o={0.9} w={600}>99.98%</Label>
+      <Label x={60} y={400} size={13} o={0.45}>NETWORK UPTIME</Label>
     </svg>
   );
 }
-function Cloud() {
-  return (
-    <g className="cloud" transform="translate(704 318) scale(1.9)">
-      <path d="M25 62h50a22 22 0 0 0 4-43.6A30 30 0 0 0 21 24 20 20 0 0 0 25 62z" />
-      <g className="up"><path d="M50 52V28M39 38l11-11 11 11" /></g>
-    </g>
-  );
-}
+
+const CODE = [
+  [0, [34, "g"], [60, "b"]], [0, [22, "b"], [92, "d"], [40, "b"]], [1, [48, "d"], [24, "g"], [66, "b"]],
+  [1, [30, "b"], [84, "d"]], [2, [64, "d"], [36, "b"]], [2, [28, "g"], [52, "d"], [44, "b"]],
+  [1, [40, "d"]], [0, [18, "b"]], [0, [52, "d"], [30, "g"]],
+];
 function Main() {
   return (
     <>
       <svg viewBox="0 0 940 580" className="ic">
-        <circle cx="52" cy="50" r="7" className="fl" /><path d="M74 50h120" className="dim" />
-        <path d="M92 112 56 142l36 30M142 112l36 30-36 30M126 100l-22 84" strokeWidth="9" />
-        <g className="rows">
-          {[[640, 104, 230], [640, 138, 180], [640, 172, 250], [700, 224, 170], [640, 258, 210]].map(([x, y, w], i) => (
-            <g key={i} className="row" style={{ "--d": `${i * 0.5}s` }}><path d={`M${x} ${y}h${w}`} /><circle cx={x + w + 14} cy={y} r="4" className="fl" /></g>))}
+        {/* نوار عنوان */}
+        <circle cx="38" cy="30" r="6" className="dim" /><circle cx="60" cy="30" r="6" className="dim" /><circle cx="82" cy="30" r="6" className="dim" />
+        <Label x={470} y={36} anchor="middle" size={18} o={0.5}>axiom.studio / build</Label>
+        <path d="M0 60H940" className="dim" />
+        {/* ستونِ کد */}
+        <rect x="24" y="190" width="268" height="34" rx="6" className="hl" />
+        {CODE.map((row, i) => {
+          let x = 84 + row[0] * 26; const y = 104 + i * 38;
+          return (
+            <g key={i}>
+              <Label x={40} y={y + 5} size={14} o={0.3}>{String(i + 1).padStart(2, "0")}</Label>
+              {row.slice(1).map(([w, k], j) => { const xx = x; x += w * 1.9 + 12; return <rect key={j} x={xx} y={y - 3} width={w * 1.9} height="8" rx="4" className={"cs cs-" + k} />; })}
+              {i === 4 && <rect x={x + 2} y={y - 6} width="3" height="16" className="caret" />}
+            </g>
+          );
+        })}
+        {/* ستونِ آمار */}
+        <g className="card">
+          <rect x="652" y="92" width="256" height="112" rx="12" />
+          <Label x={674} y={124} size={14} o={0.5}>CLIENT SATISFACTION</Label>
+          <Label x={674} y={178} size={50} o={0.95} w={600}>98%</Label>
+          <path d="M806 178 826 164 846 170 864 146 880 132 894 124" className="spark" pathLength="100" />
         </g>
-        <g className="dim"><path d="M62 430h250M62 466h180M62 502h220" /><path d="M640 430h240M700 466h180M660 502h220" /></g>
-        <g className="orb"><ellipse cx="470" cy="340" rx="340" ry="92" transform="rotate(-6 470 340)" /></g>
-        <ellipse cx="470" cy="352" rx="250" ry="62" transform="rotate(-6 470 352)" className="dim" />
-        <Cloud />
+        <g className="card">
+          <rect x="652" y="220" width="256" height="112" rx="12" />
+          <Label x={674} y={252} size={14} o={0.5}>PROJECTS DELIVERED</Label>
+          <Label x={674} y={306} size={50} o={0.95} w={600}>120+</Label>
+          {[22, 34, 28, 44, 38, 54].map((h, i) => <rect key={i} x={810 + i * 15} y={314 - h} width="8" height={h} rx="2" className="fl mini" />)}
+        </g>
+        <g className="card">
+          <rect x="652" y="348" width="256" height="112" rx="12" />
+          <Label x={674} y={380} size={14} o={0.5}>SUPPORT &amp; MONITORING</Label>
+          <Label x={674} y={434} size={50} o={0.95} w={600}>24/7</Label>
+          <circle cx="868" cy="410" r="20" className="dim" /><path d="M868 410V396M868 410l11 6" /><circle cx="868" cy="410" r="2.6" className="fl" />
+        </g>
+        {/* مدارِ دور کره */}
+        <g className="orb"><ellipse cx="470" cy="340" rx="196" ry="54" transform="rotate(-8 470 340)" /></g>
+        {/* خط زمان */}
+        <path d="M40 528H900" className="dim" />
+        <path d="M40 528H560" className="prog" />
+        <g className="ticks dim"><path d="M40 520v16M180 522v12M320 522v12M460 522v12M600 522v12M740 522v12M900 520v16" /></g>
+        <Label x={40} y={560} size={14} o={0.5}>DEPLOY · v3.2.1</Label>
+        <Label x={700} y={560} anchor="end" size={14} o={0.5}>ALL SYSTEMS NOMINAL</Label>
       </svg>
       <Globe />
-      <div className="scan" />
     </>
   );
 }
@@ -183,15 +223,20 @@ function Chip() {
   const pins = [126, 153, 180, 207, 234], px = [246, 273, 300, 327, 354];
   return (
     <svg viewBox="0 0 600 360" className="ic">
-      <circle cx="44" cy="40" r="6" className="fl" /><path d="M62 40h50" className="dim" />
+      <Dot x={36} y={36} /><Label x={52} y={42} size={16} o={0.6}>NEURAL ENGINE</Label>
+      <Label x={566} y={42} anchor="end" size={14} o={0.4}>v4.1</Label>
       {TR.map((d, i) => <path key={"t" + i} d={d} className="trace" />)}
-      {TR.map((d, i) => <path key={"p" + i} d={d} pathLength="100" className="pulse" style={{ "--d": `${(i % 8) * 0.45 + (i > 7 ? 0.2 : 0)}s` }} />)}
-      {[[72, 98], [92, 153], [70, 206], [58, 231], [96, 256], [528, 98], [508, 153], [530, 206], [542, 231], [504, 256], [212, 66], [300, 50], [388, 66], [212, 294], [300, 310], [388, 294]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="6" className="node" />)}
-      {pins.map((y) => <path key={"l" + y} d={`M225 ${y}h-20M375 ${y}h20`} />)}
-      {px.map((x) => <path key={"v" + x} d={`M${x} 105v-20M${x} 255v20`} />)}
-      <rect x="225" y="105" width="150" height="150" rx="14" strokeWidth="6" />
-      <rect x="256" y="136" width="88" height="88" rx="9" />
-      <rect x="280" y="160" width="40" height="40" rx="5" className="core" />
+      {TR.map((d, i) => <path key={"p" + i} d={d} pathLength="100" className="pulse" style={{ "--d": `${(i % 8) * 0.7 + (i > 7 ? 0.4 : 0)}s` }} />)}
+      {[[72, 98], [92, 153], [70, 206], [58, 231], [96, 256], [528, 98], [508, 153], [530, 206], [542, 231], [504, 256], [212, 66], [300, 50], [388, 66], [212, 294], [300, 310], [388, 294]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="5" className="node" />)}
+      <g className="thin">
+        {pins.map((y) => <path key={"l" + y} d={`M225 ${y}h-20M375 ${y}h20`} />)}
+        {px.map((x) => <path key={"v" + x} d={`M${x} 105v-20M${x} 255v20`} />)}
+      </g>
+      <rect x="225" y="105" width="150" height="150" rx="14" strokeWidth="4" />
+      <rect x="256" y="136" width="88" height="88" rx="9" className="thin" />
+      <rect x="276" y="156" width="48" height="48" rx="6" className="core" />
+      <text x="300" y="187" textAnchor="middle" dominantBaseline="middle" fontSize="22" fontWeight="600" className="tx tx-core">AI</text>
+      <Label x={300} y={346} anchor="middle" size={16} o={0.6}>98.7% INFERENCE ACCURACY</Label>
     </svg>
   );
 }
@@ -199,21 +244,29 @@ function Chart() {
   const hs = [58, 96, 78, 132, 104, 168, 206];
   return (
     <svg viewBox="0 0 520 370" className="ic">
-      <circle cx="44" cy="40" r="6" className="fl" /><path d="M62 40h50" className="dim" />
-      <path d="M62 66V312H478" />
+      <defs>
+        <linearGradient id="cbg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#9fd8ff" stopOpacity="0.8" /><stop offset="1" stopColor="#3f8cff" stopOpacity="0.07" />
+        </linearGradient>
+      </defs>
+      <Dot x={36} y={36} /><Label x={52} y={42} size={16} o={0.6}>GROWTH</Label>
+      <Label x={484} y={48} anchor="end" size={32} o={1} w={600}><tspan className="gold-t">+248%</tspan></Label>
+      <path d="M62 66V312H478" className="dim" />
       <g className="dim"><path d="M62 252H478M62 192H478M62 132H478" /></g>
-      {hs.map((h, i) => <rect key={i} x={92 + i * 56} y={312 - h} width="32" height={h} rx="3" className="bar fl" style={{ "--d": `${i * 0.28}s` }} />)}
-      <path d="M100 262 156 226 212 242 268 176 324 196 380 130 436 96" className="trend" pathLength="100" />
-      <circle cx="436" cy="96" r="8" className="fl dotp" />
+      {hs.map((h, i) => <rect key={i} x={92 + i * 56} y={312 - h} width="32" height={h} rx="2" fill="url(#cbg)" className="bar cbar" style={{ "--d": `${i * 0.8}s` }} />)}
+      {hs.map((h, i) => <path key={"c" + i} d={`M${92 + i * 56} ${312 - h}h32`} className="cap" />)}
+      <path d="M108 262 164 226 220 242 276 176 332 196 388 130 444 96" className="trend" pathLength="100" />
+      <circle cx="444" cy="96" r="6" className="fl dotp" />
+      {["J", "F", "M", "A", "M", "J", "J"].map((m, i) => <Label key={i} x={108 + i * 56} y={338} anchor="middle" size={14} o={0.4}>{m}</Label>)}
     </svg>
   );
 }
 
 const PANELS = [
-  { id: "tower", C: Tower, dx: -16, dy: -9, ph: 0 },
-  { id: "main", C: Main, dx: -10, dy: -6, ph: -2.4 },
-  { id: "chip", C: Chip, dx: -22, dy: -12, ph: -4.1 },
-  { id: "chart", C: Chart, dx: -14, dy: -8, ph: -5.6 },
+  { id: "tower", C: Tower, dx: -5, dy: -3, ph: 0 },
+  { id: "main", C: Main, dx: -3, dy: -2, ph: -4.6 },
+  { id: "chip", C: Chip, dx: -7, dy: -4, ph: -8.1 },
+  { id: "chart", C: Chart, dx: -4, dy: -3, ph: -11.3 },
 ];
 
 export default function HeroScene() {
@@ -291,7 +344,7 @@ export default function HeroScene() {
         </div>
 
         <div className="touch" style={{ left: SCENE.tip[0], top: SCENE.tip[1] }}>
-          <i className="t-glow" /><i className="t-star" /><i className="t-ring" /><i className="t-ring r2" />
+          <i className="t-glow" /><i className="t-ring" />
         </div>
       </div>
     </div>
