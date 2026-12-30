@@ -117,7 +117,7 @@
   position: absolute; inset: 0;
   background:
     linear-gradient(0deg, rgba(2, 4, 15, 0.94) 0, rgba(2, 4, 15, 0.6) 8%, rgba(2, 4, 15, 0) 26%),
-    linear-gradient(90deg, rgba(2, 4, 15, 0.5) 0, rgba(2, 4, 15, 0.18) 34%, rgba(2, 4, 15, 0) 55%),
+    linear-gradient(90deg, rgba(2, 4, 15, 0.66) 0, rgba(2, 4, 15, 0.34) 30%, rgba(2, 4, 15, 0.08) 46%, rgba(2, 4, 15, 0) 58%),
     linear-gradient(180deg, rgba(2, 4, 15, 0.62) 0, rgba(2, 4, 15, 0) 15%);
 }
 

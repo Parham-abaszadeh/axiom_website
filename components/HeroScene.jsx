@@ -12,19 +12,10 @@ const DESK_AR = SCENE.scene.w / SCENE.scene.h;
 const MOB = SCENE.mobile;
 const mat = (m) => `matrix3d(${m.join(",")})`;
 
-// ───── مدارِ طلایی (بخشی از یک بیضی) ─────
-const OR = SCENE.orbit, OR_TILT = ((OR.rot - 90) * Math.PI) / 180;
-const orbitPts = (t0, t1, n) => {
-  const pts = [];
-  for (let i = 0; i <= n; i++) {
-    const t = ((t0 + ((t1 - t0) * i) / n) * Math.PI) / 180;
-    const lx = OR.ry * Math.cos(t), ly = OR.rx * Math.sin(t);
-    pts.push([OR.cx + lx * Math.cos(OR_TILT) + ly * Math.sin(OR_TILT), OR.cy - lx * Math.sin(OR_TILT) + ly * Math.cos(OR_TILT)]);
-  }
-  return pts;
-};
-const ORBIT = orbitPts(118, 308, 96);
-const ORBIT_D = ORBIT.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join("");
+// ───── ستاره‌دنباله‌دارها: روی خطوطِ طلاییِ خودِ تصویر حرکت می‌کنند (مسیرها از روی تصویر اندازه‌گیری شده‌اند) ─────
+// هر دنباله از سه لایه ساخته می‌شود (دنباله‌ی بلند و کم‌رنگ، میانی، و سرِ سفیدِ درخشان) تا نرم و سینمایی به نظر برسد
+const TAIL = [{ L: 20, w: 1.7, o: 0.22 }, { L: 10, w: 2.3, o: 0.5 }, { L: 3.4, w: 3.1, o: 1, head: true }];
+const TAIL_MAX = 20;
 
 // ───── عددِ تصادفیِ ثابت (برای ستاره‌ها؛ سرور و کلاینت یکی بمانند) ─────
 const rng = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -261,7 +252,9 @@ export default function HeroScene() {
   return (
     <div className="stage" ref={stage}>
       <picture>
+        <source media="(max-width: 820px), (max-aspect-ratio: 5/4)" srcSet="/hero/hero-mobile.webp" type="image/webp" />
         <source media="(max-width: 820px), (max-aspect-ratio: 5/4)" srcSet="/hero/hero-mobile.jpg" />
+        <source srcSet="/hero/hero-desktop.webp" type="image/webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/hero/hero-desktop.jpg" alt="" decoding="async" fetchPriority="high" draggable="false" />
       </picture>
@@ -274,14 +267,14 @@ export default function HeroScene() {
         </div>
 
         <svg className="orbit" viewBox={`0 0 ${SCENE.scene.w} ${SCENE.scene.h}`}>
-          <defs>
-            <linearGradient id="og" gradientUnits="userSpaceOnUse" x1="660" y1="0" x2="1360" y2="0">
-              <stop offset="0" stopColor="#f6b61f" stopOpacity="0" /><stop offset="0.12" stopColor="#f6b61f" stopOpacity="0.95" /><stop offset="0.7" stopColor="#ffd25a" stopOpacity="0.9" /><stop offset="1" stopColor="#f6b61f" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={ORBIT_D} className="o-glow" stroke="url(#og)" />
-          <path d={ORBIT_D} className="o-line" stroke="url(#og)" />
-          <path d={ORBIT_D} className="o-comet" pathLength="100" />
+          {SCENE.orbits.map((o, i) => (
+            <g key={i} className="comet" style={{ "--dur": `${o.dur}s`, "--dl": `${o.delay}s`, "--run": 100 + TAIL_MAX }}>
+              {TAIL.map((t, j) => (
+                <path key={j} d={o.d} pathLength="100" className={t.head ? "c-head" : "c-tail"}
+                  style={{ "--L": t.L, strokeDasharray: `${t.L} 400`, strokeWidth: t.w, opacity: t.o }} />
+              ))}
+            </g>
+          ))}
         </svg>
 
         <div className="panels" style={{ clipPath: `polygon(evenodd, 0px 0px, ${SCENE.scene.w}px 0px, ${SCENE.scene.w}px ${SCENE.scene.h}px, 0px ${SCENE.scene.h}px, 0px 0px, ${arm}, ${SCENE.arm[0][0]}px ${SCENE.arm[0][1]}px)` }}>
