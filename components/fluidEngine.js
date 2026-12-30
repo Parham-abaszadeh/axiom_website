@@ -339,12 +339,11 @@ export function createFluidReveal(canvas, options = {}) {
       gl.uniform1f(u.aspect, aspect);
       gl.uniform1f(u.edgeLow, edgeLow);
       gl.uniform1f(u.edgeHigh, edgeHigh);
-      // موجِ گذر از هیرو: حلقه‌ای که از وسط صفحه پخش می‌شود و لایه‌ی تیره را پشتش نازک می‌کند
-      const hp = HERO_STATE.p, maxD = Math.hypot(aspect / 2, 0.5), W = HERO.waveWidth;
-      const tw = clamp((hp - 0.04) / 0.9, 0, 1), eased = tw * tw * (3 - 2 * tw);
-      gl.uniform1f(u.waveR, -W * 0.8 + eased * (maxD + W * 2.2));
-      gl.uniform1f(u.waveW, W);
-      gl.uniform1f(u.waveS, hp > 0.001 && hp < 0.999 ? HERO.wave * Math.sin(Math.PI * clamp((hp - 0.04) / 0.92, 0, 1)) ** 0.8 : 0);
+      // نورِ لبه‌ی هیرو هنگام اسکرول
+      const hp = HERO_STATE.p;
+      gl.uniform1f(u.heroEdge, hp);
+      gl.uniform1f(u.waveW, HERO.waveWidth);
+      gl.uniform1f(u.waveS, hp > 0.001 && hp < 0.999 ? HERO.wave * Math.sin(Math.PI * clamp(hp, 0, 1)) ** 0.6 : 0);
       gl.uniform1f(u.wtime, now / 1000);
       blit(null);
     };

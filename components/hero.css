@@ -104,16 +104,15 @@
 .hero {
   position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh;
   overflow: hidden; pointer-events: none;
+  transform: translate3d(0, calc(var(--hp, 0) * -100%), 0); will-change: transform;
 }
 .hero-root[data-done="1"] .hero { visibility: hidden; }
 
-.art { position: absolute; inset: 0; background: var(--ink); opacity: var(--art-o, 1); transform: translate3d(0, var(--art-y, 0%), 0); will-change: opacity, transform; }
+.art { position: absolute; inset: 0; background: var(--ink); opacity: var(--art-o, 1); transform: translate3d(0, calc(var(--hp, 0) * 42%), 0); will-change: opacity, transform; }
 .art-in {
   position: absolute; inset: 0; transform-origin: 66% 55%; will-change: transform;
-  transform: translate3d(calc(var(--mx, 0) * calc(-10 * var(--u))), calc(var(--my, 0) * calc(-6 * var(--u))), 0) scale(var(--art-s, 1.025));
+  transform: translate3d(calc(var(--mx, 0) * calc(-10 * var(--u))), calc(var(--my, 0) * calc(-6 * var(--u))), 0) scale(var(--art-s, 1.02));
 }
-.art picture, .art img { display: block; width: 100%; height: 100%; }
-.art img { object-fit: cover; object-position: 72% 62%; user-select: none; animation: artIn 2.2s cubic-bezier(0.16, 0.84, 0.24, 1) both; }
 .art-shade {
   position: absolute; inset: 0;
   background:
@@ -235,7 +234,6 @@
   .mnav { padding: calc(calc(100 * var(--u)) + env(safe-area-inset-top, 0px)) calc(30 * var(--u)) calc(calc(44 * var(--u)) + env(safe-area-inset-bottom, 0px)); }
 
   .art-in { transform-origin: 70% 60%; transform: translate3d(0, 0, 0) scale(var(--art-s, 1.02)); }
-  .art img { object-position: 62% 100%; }
   .art-shade {
     background:
       linear-gradient(0deg, rgba(2, 4, 15, 0.9) 0, rgba(2, 4, 15, 0.45) 10%, rgba(2, 4, 15, 0) 24%),
@@ -264,16 +262,10 @@
   .ic-svc { width: calc(22 * var(--u)); height: calc(22 * var(--u)); stroke-width: 1.8; }
 }
 
-/* لپ‌تاپ/تبلتِ افقیِ «چهارگوش‌تر» (نسبت ۱.۲۵ تا ۱.۵۵): تصویر کامل و پایین‌راست می‌ماند تا متن روی پنل‌ها نیفتد؛ لبه‌ی بالای تصویر نرم محو می‌شود */
+/* لپ‌تاپ/تبلتِ افقیِ «چهارگوش‌تر» (نسبت ۱.۲۵ تا ۱.۵۵): تصویر کامل و پایین‌راست می‌ماند (جایش در HeroScene.jsx)؛ لبه‌ی بالای تصویر نرم محو می‌شود */
 @media (min-width: 821px) and (min-aspect-ratio: 5/4) and (max-aspect-ratio: 31/20) {
-  .art picture { position: absolute; left: 0; right: 0; bottom: 0; height: auto; }
-  .art img { height: auto; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 20%); mask-image: linear-gradient(180deg, transparent 0, #000 20%); }
+  .stage img { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 20%); mask-image: linear-gradient(180deg, transparent 0, #000 20%); }
   .art-in { transform-origin: 70% 80%; }
-}
-/* تبلتِ عمودی: هنرِ پایین‌تر می‌نشیند تا دکمه‌ها روی پنل‌ها نیفتند */
-@media (min-width: 560px) and (max-aspect-ratio: 5/4) and (min-aspect-ratio: 3/5) {
-  .art-in { top: 12%; bottom: -12%; }
-  .art img { -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16%); mask-image: linear-gradient(180deg, transparent 0, #000 16%); }
 }
 
 /* گوشی‌های خیلی کوتاه / افقی: کارت پایین حذف می‌شود تا متن‌ها جا شوند */

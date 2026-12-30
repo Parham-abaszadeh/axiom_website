@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HERO } from "./config";
 import { HERO_STATE } from "./heroState";
+import HeroScene from "./HeroScene";
 import "./hero.css";
 
 // ───────── محتوای هیرو (متن‌ها و لینک‌ها را از همین‌جا عوض کن) ─────────
@@ -44,7 +45,6 @@ export default function Hero() {
     const el = root.current;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
-    const mobileMq = matchMedia("(max-width: 820px), (max-aspect-ratio: 5/4)");
     let raf, hp = -1, goalHp = 0, last = performance.now(), mx = 0, my = 0, tx = 0, ty = 0, wx = 1e9, wy = 1e9;
     const set = (k, v) => el.style.setProperty(k, v);
 
@@ -52,15 +52,12 @@ export default function Hero() {
     if (fine && !reduce) addEventListener("pointermove", onMove, { passive: true });
 
     const apply = () => {
-      const o = ss(0.14, 0.8, hp);
       set("--hp", hp.toFixed(4));
-      set("--art-o", (1 - o).toFixed(4));
-      set("--art-s", ((mobileMq.matches ? 1.02 : 1.025) + 0.22 * (1 - (1 - hp) ** 2)).toFixed(4));
-      set("--art-y", (-hp * 3).toFixed(3) + "%");
-      set("--copy-o", (1 - ss(0, 0.4, hp)).toFixed(4));
-      set("--copy-y", (-hp * 120).toFixed(2));
-      set("--foot-o", (1 - ss(0, 0.3, hp)).toFixed(4));
-      set("--foot-y", (hp * 60).toFixed(2));
+      set("--art-o", (1 - ss(0.9, 1, hp)).toFixed(3));
+      set("--art-s", (1.02 + 0.1 * hp).toFixed(4));
+      set("--copy-o", (1 - ss(0.04, 0.42, hp)).toFixed(4));
+      set("--copy-y", (-hp * 150).toFixed(2));
+      set("--foot-o", (1 - ss(0, 0.32, hp)).toFixed(4));
       set("--hdr", ss(0.04, 0.3, hp).toFixed(4));
       el.dataset.done = hp >= 0.995 ? "1" : "";
       HERO_STATE.p = hp;
@@ -75,6 +72,7 @@ export default function Hero() {
       if (nhp !== hp) { hp = nhp; apply(); }
       if (fine && !reduce) {
         mx += (tx - mx) * (1 - Math.exp(-dt * 2.6)); my += (ty - my) * (1 - Math.exp(-dt * 2.6));
+        HERO_STATE.mx = mx; HERO_STATE.my = my;
         if (Math.abs(mx - wx) > 0.0008 || Math.abs(my - wy) > 0.0008) { wx = mx; wy = my; set("--mx", mx.toFixed(4)); set("--my", my.toFixed(4)); }
       }
     };
@@ -145,13 +143,7 @@ export default function Hero() {
       {/* ───── خودِ هیرو ───── */}
       <section className="hero" aria-label="Introduction">
         <div className="art" aria-hidden="true">
-          <div className="art-in">
-            <picture>
-              <source media="(max-width: 820px), (max-aspect-ratio: 5/4)" srcSet="/hero/hero-mobile.jpg" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/hero/hero-desktop.jpg" alt="" decoding="async" fetchPriority="high" draggable="false" />
-            </picture>
-          </div>
+          <div className="art-in"><HeroScene /></div>
           <div className="art-shade" />
         </div>
 

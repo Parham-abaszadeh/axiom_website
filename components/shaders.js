@@ -170,18 +170,17 @@ void main(){
 export const display = head + `
 uniform sampler2D field;
 uniform vec3 overlay;
-uniform float edgeLow, edgeHigh, aspect, waveR, waveW, waveS, wtime;
+uniform float edgeLow, edgeHigh, aspect, heroEdge, waveW, waveS, wtime;
 // خروجی شفاف: هر جا ماوس باشد، صحنه‌ی سه‌بعدیِ زیرِ بوم دیده می‌شود
 void main(){
   float a = 1. - smoothstep(edgeLow, edgeHigh, texture2D(field, vUv).x);
-  // موجِ گذر از هیرو (فقط وقتی waveS > 0): پشتِ جبهه‌ی موج لایه‌ی تیره نازک می‌شود و فضای پشتش دیده می‌شود
+  // هیرو که با اسکرول بالا می‌رود، پشتِ لبه‌ی پایینش لایه‌ی تیره نازک می‌شود و فضای پشتش دیده می‌شود (فقط وقتی waveS > 0)
   if (waveS > 0.) {
-    vec2 c = (vUv - .5) * vec2(aspect, 1.);
-    float d = length(c), ang = atan(c.y, c.x);
-    float wob = sin(ang * 3. + wtime * .55) * .5 + sin(ang * 7. - wtime * .9 + 1.7) * .32 + sin(ang * 13. + wtime * 1.3) * .18;
-    float x = d + wob * .045 * waveW * 3. - waveR;
-    float ring = x > 0. ? 1. - smoothstep(0., waveW * .55, x) : smoothstep(-waveW * 2.4, 0., x);
-    a *= 1. - waveS * ring;
+    float wob = sin(vUv.x * 7. + wtime * .6) * .5 + sin(vUv.x * 17. - wtime * .9 + 1.3) * .3 + sin(vUv.x * 31. + wtime * 1.4) * .2;
+    float d = vUv.y - (1. - heroEdge) + wob * .018;     // vUv.y از بالا به پایین است؛ d>0 یعنی زیرِ لبه‌ی پایینِ هیرو (بخشِ آزادشده)
+    float glow = d > 0. ? exp(-d / waveW) : 0.;
+    glow *= smoothstep(0., .035, d);                      // لبه‌ی بالایی نرم
+    a *= 1. - waveS * glow;
   }
   float n = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
   a = clamp(a + n, 0., 1.);
