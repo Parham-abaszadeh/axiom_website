@@ -262,12 +262,17 @@ function Chart() {
   );
 }
 
+// یک دوربینِ مشترک برای همه‌ی پنل‌ها؛ s مقیاسِ یکنواخت است تا هیچ پنلی کشیده نشود
 const PANELS = [
-  { id: "tower", C: Tower, dx: -5, dy: -3, ph: 0 },
-  { id: "main", C: Main, dx: -3, dy: -2, ph: -4.6 },
-  { id: "chip", C: Chip, dx: -7, dy: -4, ph: -8.1 },
-  { id: "chart", C: Chart, dx: -4, dy: -3, ph: -11.3 },
+  { id: "tower", C: Tower, s: 0.31, ox: 0, ph: 0 },
+  { id: "main", C: Main, s: 0.36, ox: 0, ph: -4.6 },
+  { id: "chip", C: Chip, s: 0.32, ox: 0, ph: -8.1 },
+  { id: "chart", C: Chart, s: 0.3, ox: 20, ph: -11.3 },
 ];
+const center = (m, w, h) => {
+  const x = w / 2, y = h / 2, q = m[3] * x + m[7] * y + 1;
+  return [(m[0] * x + m[4] * y + m[12]) / q, (m[1] * x + m[5] * y + m[13]) / q];
+};
 
 export default function HeroScene() {
   const stage = useRef(null);
@@ -298,7 +303,15 @@ export default function HeroScene() {
     };
     layout();
     addEventListener("resize", layout);
-    return () => removeEventListener("resize", layout);
+    const panels = el.querySelectorAll(".pw");
+    const move = (e) => panels.forEach((p) => {
+      const r = p.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      const on = x > 0 && x < 1 && y > 0 && y < 1;
+      p.toggleAttribute("data-h", on);
+      if (on) { p.style.setProperty("--px", `${x * 100}%`); p.style.setProperty("--py", `${y * 100}%`); }
+    });
+    if (matchMedia("(hover: hover)").matches) addEventListener("pointermove", move, { passive: true });
+    return () => { removeEventListener("resize", layout); removeEventListener("pointermove", move); };
   }, []);
 
   const arm = SCENE.arm.map((p) => `${p[0]}px ${p[1]}px`).join(",");
@@ -331,13 +344,11 @@ export default function HeroScene() {
         </svg>
 
         <div className="panels" style={{ clipPath: `polygon(evenodd, 0px 0px, ${SCENE.scene.w}px 0px, ${SCENE.scene.w}px ${SCENE.scene.h}px, 0px ${SCENE.scene.h}px, 0px 0px, ${arm}, ${SCENE.arm[0][0]}px ${SCENE.arm[0][1]}px)` }}>
-          {PANELS.map(({ id, C, dx, dy, ph }) => {
-            const p = SCENE.panels[id];
+          {PANELS.map(({ id, C, s, ox, ph }) => {
+            const p = SCENE.panels[id], [cx, cy] = center(p.m, p.w, p.h);
             return (
-              <div key={id} className={`pw pw-${id}`} style={{ width: p.w, height: p.h, "--m": mat(p.m), "--dx": dx, "--dy": dy }}>
-                <div className="pt"><div className="pf" style={{ "--ph": `${ph}s` }}>
-                  <div className="glass"><C /></div>
-                </div></div>
+              <div key={id} className={`pw pw-${id}`} style={{ width: p.w, height: p.h, left: cx + ox - p.w / 2, top: cy - p.h / 2, "--s": s, "--ph": `${ph}s` }}>
+                <div className="pf"><div className="glass"><C /></div></div>
               </div>
             );
           })}

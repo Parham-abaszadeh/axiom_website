@@ -47,24 +47,35 @@
 
 /* ───── پنل‌ها: شیشه‌ی نازک و واقع‌گرایانه، حرکتِ بسیار آرام ───── */
 .panels { position: absolute; inset: 0; }
+.panels { perspective: 1400px; perspective-origin: 1000px 400px; }
 .pw {
-  position: absolute; left: 0; top: 0; transform-origin: 0 0;
-  transform: translate3d(calc(var(--mx, 0) * var(--dx) * 1px), calc(var(--my, 0) * var(--dy) * 1px), 0) var(--m);
+  position: absolute; transform: translate3d(0, 0, 0) rotateZ(8deg) rotateY(22deg) rotateX(2deg) scale(var(--s));
+  transition: transform 1.8s cubic-bezier(0.22, 0.8, 0.24, 1);
+  animation: pfloat 14s ease-in-out var(--ph) infinite;
+}
+.pw[data-h] { transform: translate3d(0, -4px, 10px) rotateZ(8deg) rotateY(22deg) rotateX(2deg) scale(var(--s)); }
+.pw::after { /* ضخامتِ شیشه */
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 22px; transform: translate(10px, 10px);
+  border: 3px solid rgba(80, 150, 255, 0.34); background: rgba(4, 12, 40, 0.28); box-shadow: 0 30px 60px rgba(0, 4, 20, 0.45);
 }
 .pw::before { /* نورِ ملایمی که پنل روی آسمان می‌اندازد */
   content: ""; position: absolute; inset: -70px; border-radius: 100px; z-index: -1; pointer-events: none;
   background: radial-gradient(closest-side, rgba(70, 140, 255, 0.16), rgba(40, 100, 240, 0.05) 60%, rgba(40, 100, 240, 0) 100%);
 }
-.pt { position: absolute; inset: 0; transform: perspective(1800px) rotateY(calc(var(--mx, 0) * 1.6deg)) rotateX(calc(var(--my, 0) * -1.1deg)); }
-.pf { position: absolute; inset: 0; animation: pfloat 15s ease-in-out var(--ph, 0s) infinite; will-change: transform; }
-@keyframes pfloat {
-  0%, 100% { transform: translate3d(0, 0, 0) rotateZ(0deg); }
-  50% { transform: translate3d(0, -3px, 0) rotateZ(0.25deg); }
+.pf { position: absolute; inset: 0; }
+.pf::after { /* بازتابِ نرم زیرِ نشانگر */
+  content: ""; position: absolute; inset: 0; border-radius: 22px; pointer-events: none; opacity: 0; transition: opacity 1.2s ease;
+  background: radial-gradient(340px circle at var(--px, 50%) var(--py, 50%), rgba(190, 225, 255, 0.16), transparent 70%); mix-blend-mode: screen;
 }
+.pw[data-h] .pf::after { opacity: 1; }
+@keyframes pfloat { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
 
 .glass {
   position: absolute; inset: 0; border-radius: 22px; overflow: hidden; color: #d6ecff;
   background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .7 0 0 0 0 .85 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(0deg, rgba(170, 215, 255, 0.035) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, rgba(210, 238, 255, 0.14), transparent 14%),
     radial-gradient(110% 70% at 10% 0%, rgba(205, 235, 255, 0.17), rgba(205, 235, 255, 0) 55%),
     radial-gradient(80% 60% at 100% 100%, rgba(50, 120, 255, 0.14), rgba(50, 120, 255, 0) 70%),
     linear-gradient(160deg, rgba(150, 205, 255, 0.12) 0%, rgba(60, 120, 240, 0.05) 50%, rgba(30, 80, 210, 0.1) 100%),
@@ -141,7 +152,7 @@
 @keyframes ring { 0% { opacity: 0.5; transform: translate(-4px, -3px) scale(0.2, 0.12); } 100% { opacity: 0; transform: translate(-4px, -3px) scale(2.6, 1.5); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .sky *, .orbit .comet path, .pf, .glass::after, .sig path, .bar, .orb ellipse, .pulse, .core, .caret, .t-ring { animation: none !important; }
+  .sky *, .orbit .comet path, .pw, .glass::after, .sig path, .bar, .orb ellipse, .pulse, .core, .caret, .t-ring { animation: none !important; }
   .spark, .trend { stroke-dashoffset: 0; } .dotp { opacity: 1; }
   .sky .st { opacity: 0.6; } .trend { stroke-dashoffset: 0; }
 }

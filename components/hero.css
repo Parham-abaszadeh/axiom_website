@@ -111,7 +111,7 @@
 .art { position: absolute; inset: 0; background: var(--ink); opacity: var(--art-o, 1); transform: translate3d(0, calc(var(--hp, 0) * 42%), 0); will-change: opacity, transform; }
 .art-in {
   position: absolute; inset: 0; transform-origin: 66% 55%; will-change: transform;
-  transform: translate3d(calc(var(--mx, 0) * calc(-10 * var(--u))), calc(var(--my, 0) * calc(-6 * var(--u))), 0) scale(var(--art-s, 1.02));
+  transform: scale(var(--art-s, 1.02));
 }
 .art-shade {
   position: absolute; inset: 0;
