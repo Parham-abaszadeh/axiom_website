@@ -208,7 +208,7 @@ function Main() {
         <path d="M40 528H560" className="prog" />
         <g className="ticks dim"><path d="M40 520v16M180 522v12M320 522v12M460 522v12M600 522v12M740 522v12M900 520v16" /></g>
         <Label x={40} y={560} size={14} o={0.5}>DEPLOY · v3.2.1</Label>
-        <Label x={700} y={560} anchor="end" size={14} o={0.5}>ALL SYSTEMS NOMINAL</Label>
+        <Label x={600} y={560} anchor="end" size={14} o={0.5}>ALL SYSTEMS NOMINAL</Label>
       </svg>
       <Globe />
     </>
@@ -307,7 +307,7 @@ export default function HeroScene() {
       <picture>
         <source media="(max-width: 820px), (max-aspect-ratio: 5/4)" srcSet="/hero/hero-mobile.webp" type="image/webp" />
         <source media="(max-width: 820px), (max-aspect-ratio: 5/4)" srcSet="/hero/hero-mobile.jpg" />
-        <source srcSet="/hero/hero-desktop.webp" type="image/webp" />
+        <source srcSet="/hero/hero-desktop-1920.webp 1920w, /hero/hero-desktop.webp 3840w" sizes="100vw" type="image/webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/hero/hero-desktop.jpg" alt="" decoding="async" fetchPriority="high" draggable="false" />
       </picture>
