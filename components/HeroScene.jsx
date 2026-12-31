@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { SCENE } from "./heroSceneData";
 import { HERO_STATE } from "./heroState";
 import "./heroScene.css";
+import GlassPanels from "./GlassPanels";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // صحنه‌ی هیرو: تصویرِ زمینه (فضانورد و سیاره) + پنل‌های هولوگرامیِ زنده که با کد ساخته می‌شوند.
@@ -264,15 +265,20 @@ function Chart() {
 
 // یک دوربینِ مشترک برای همه‌ی پنل‌ها؛ s مقیاسِ یکنواخت است تا هیچ پنلی کشیده نشود
 const PANELS = [
-  { id: "tower", C: Tower, s: 0.31, ox: 0, ph: 0 },
-  { id: "main", C: Main, s: 0.36, ox: 0, ph: -4.6 },
-  { id: "chip", C: Chip, s: 0.32, ox: 0, ph: -8.1 },
-  { id: "chart", C: Chart, s: 0.3, ox: 20, ph: -11.3 },
+  { id: "tower", C: Tower, s: 0.277, ox: 0, ph: 0 },
+  { id: "main", C: Main, s: 0.319, ox: 0, ph: -4.6 },
+  { id: "chip", C: Chip, s: 0.272, ox: 0, ph: -8.1 },
+  { id: "chart", C: Chart, s: 0.228, ox: 0, ph: -11.3 },
 ];
 const center = (m, w, h) => {
   const x = w / 2, y = h / 2, q = m[3] * x + m[7] * y + 1;
   return [(m[0] * x + m[4] * y + m[12]) / q, (m[1] * x + m[5] * y + m[13]) / q];
 };
+
+const ITEMS = PANELS.map(({ id, s }) => {
+  const p = SCENE.panels[id], [cx, cy] = center(p.m, p.w, p.h);
+  return { id, s, w: p.w, h: p.h, cx, cy };
+});
 
 export default function HeroScene() {
   const stage = useRef(null);
@@ -314,16 +320,17 @@ export default function HeroScene() {
     return () => { removeEventListener("resize", layout); removeEventListener("pointermove", move); };
   }, []);
 
-  const arm = SCENE.arm.map((p) => `${p[0]}px ${p[1]}px`).join(",");
-  return (
-    <div className="stage" ref={stage}>
-      <picture>
+  const arm = SCENE.arm.map(([x, y]) => `calc(var(--tx, 0px) + var(--k, 1) * ${x}px) calc(var(--ty, 0px) + var(--k, 1) * ${y}px)`).join(",");
+  const art = (<>
         <source media="(max-width: 820px), (max-aspect-ratio: 5/4)" srcSet="/hero/hero-mobile.webp" type="image/webp" />
         <source media="(max-width: 820px), (max-aspect-ratio: 5/4)" srcSet="/hero/hero-mobile.jpg" />
         <source srcSet="/hero/hero-desktop-1920.webp 1920w, /hero/hero-desktop.webp 3840w" sizes="100vw" type="image/webp" />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/hero/hero-desktop.jpg" alt="" decoding="async" fetchPriority="high" draggable="false" />
-      </picture>
+      </>);
+  return (
+    <div className="stage" ref={stage}>
+      <picture>{art}</picture>
 
       <div className="scene" aria-hidden="true">
         <div className="sky">
@@ -343,7 +350,8 @@ export default function HeroScene() {
           ))}
         </svg>
 
-        <div className="panels" style={{ clipPath: `polygon(evenodd, 0px 0px, ${SCENE.scene.w}px 0px, ${SCENE.scene.w}px ${SCENE.scene.h}px, 0px ${SCENE.scene.h}px, 0px 0px, ${arm}, ${SCENE.arm[0][0]}px ${SCENE.arm[0][1]}px)` }}>
+        <GlassPanels items={ITEMS} />
+        <div className="panels">
           {PANELS.map(({ id, C, s, ox, ph }) => {
             const p = SCENE.panels[id], [cx, cy] = center(p.m, p.w, p.h);
             return (
@@ -358,6 +366,8 @@ export default function HeroScene() {
           <i className="t-glow" /><i className="t-ring" />
         </div>
       </div>
+      {/* بازوی فضانورد دوباره روی پنل‌ها کشیده می‌شود تا شیشه بتواند پس‌زمینه را محو کند */}
+      <picture aria-hidden="true" style={{ clipPath: `polygon(${arm})` }}>{art}</picture>
     </div>
   );
 }

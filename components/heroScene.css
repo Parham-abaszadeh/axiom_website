@@ -156,3 +156,9 @@
   .spark, .trend { stroke-dashoffset: 0; } .dotp { opacity: 1; }
   .sky .st { opacity: 0.6; } .trend { stroke-dashoffset: 0; }
 }
+
+/* شیشه در Three.js رندر می‌شود (GlassPanels.jsx)؛ این لایه فقط محتوای برداریِ تیز است */
+.pw { animation: none; transition: none; }
+.pw::before, .pw::after, .glass::before, .glass::after, .pf::after { display: none; }
+.glass { background: none; box-shadow: none; }
+.ic { filter: drop-shadow(0 6px 5px rgba(0, 8, 32, 0.7)) drop-shadow(0 0 4px rgba(120, 195, 255, 0.6)); }
